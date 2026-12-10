@@ -455,6 +455,20 @@ label select{padding:12px 14px;border:1px solid var(--line);border-radius:12px;b
 .fld-err{color:var(--err);font-size:12px;font-weight:500}
 input[aria-invalid=true]{border-color:var(--err) !important}
 .ubic{font-size:12px;color:var(--muted)}
+.etiquetas{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.etiqueta{border:2px dashed var(--navy);border-radius:12px;padding:14px;background:#fff;break-inside:avoid;font-size:14px}
+.etiqueta .num{font-size:22px;font-weight:800;color:var(--navy);letter-spacing:.5px}
+.swatches{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.swatch{border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#fff;font-size:13px}
+.swatch span{display:block;height:64px}
+.swatch p{margin:0;padding:8px 10px}
+.prefs{display:flex;flex-wrap:wrap;gap:8px}
+.prefs label{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;background:#fff}
+.dir-item{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0;font-size:14px}
+.dir-item:last-child{border-bottom:0}
+.tag-ok{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;background:#ecfdf3;color:#166534}
+.tag-esp{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;background:#fff4d6;color:#9a6700}
+.tag-mal{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;background:#fee2e2;color:#b91c1c}
 @media print{
   .topbar,header.main,.bottomnav,footer.foot,.totop,.skip,.no-print,.toast,.tabs{display:none !important}
   body{background:#fff}
@@ -626,11 +640,22 @@ function save(){
   catch(e){ return false; }
 }
 S.admin ??= false;
+/* Contenido institucional de "Quiénes somos" (el dueño lo edita en el panel) */
+const CONTENIDOS = {
+  empresa: 'Tiendas Urbano es una tienda chilena de moda femenina con casi diez años de experiencia. Importamos prendas actuales y cómodas para el día a día y las vendemos a todo Chile.',
+  servicios: 'Compra en línea con pago seguro, despacho a todo Chile, retiro gratis en tienda, cambios y devoluciones en 30 días y asesoría de tallas por correo.',
+  contacto: 'Av. Providencia 1234, Providencia. Lunes a sábado de 10:00 a 20:00. Teléfono +56 2 2345 6789. Correo hola@tiendasurbano.cl.',
+  eventos: 'Lanzamiento de la colección de verano el primer sábado de enero en nuestra tienda de Providencia, con descuentos especiales para clientas registradas.',
+  descuentos: '15 % en tu primera compra con el cupón BIENVENIDA (desde $20.000), envío gratis desde $30.000 y ofertas de temporada de hasta 35 %.'
+};
+const SECCIONES_INFO = [['empresa', 'La empresa'], ['servicios', 'Servicios'], ['contacto', 'Contacto'], ['eventos', 'Eventos'], ['descuentos', 'Descuentos']];
 /* Datos que se agregaron después: correos simulados, movimientos de bodega, reportes y alertas */
 function completarEstado(){
   S.correos ||= []; S.movs ||= [];
   S.reportes ||= [{tipo: 'Ventas', frec: 'Diario', para: 'dueno@urbano.cl', ultimo: ''}];
   S.alertas ||= {venta: true, stock: true};
+  S.compras ||= [];
+  S.contenidos ||= JSON.parse(JSON.stringify(CONTENIDOS));
   /* Datos antiguos: el estado "Recibido" ahora se llama "Pagado" */
   S.orders.forEach(o => { if (!o.estado || o.estado === 'Recibido') o.estado = 'Pagado'; });
   S.users.forEach(u => { if (!u.estado) u.estado = 'activa'; });
@@ -644,7 +669,8 @@ const slideSrc = s => s.img.startsWith('data:') ? s.img : 'img/' + s.img;
 /* Estado de la interfaz (no persistente) */
 let slide = 0, cStep = 2, datos = {}, pagoSel = 'webpay', prevPath = null, loginErr = '', regErr = '';
 let regErrs = {}, regVals = {}, regListo = '', actErr = '', recListo = '';   /* registro, activación y recuperación */
-let pagoId = '', mantenerPaso = false;                 /* pedido que se está pagando en la pasarela */
+let pagoId = '', mantenerPaso = false;
+let dirEdit = null, compraLineas = [];                /* dirección que se edita en Mi cuenta; líneas de la compra a proveedor */                 /* pedido que se está pagando en la pasarela */
 let pId = 0, pSize = '', pQty = 1, pAdded = false;   /* ficha de producto */
 let retiro = false;                                   /* checkout: retiro en tienda */
 let prevKey = '';                                     /* para saber si cambió de página */
@@ -794,7 +820,7 @@ function toast(msg){
 const ORDENES = {'precio-asc':'Precio: menor a mayor', 'precio-desc':'Precio: mayor a menor', 'descuento':'Mayor descuento'};
 function filtrar(qs){
   const tipo = qs.get('tipo'), oferta = qs.get('oferta');
-  const talla = qs.get('talla'), max = Number(qs.get('max')) || 0, color = qs.get('color'), orden = qs.get('orden');
+  const talla = qs.get('talla'), max = Number(qs.get('max')) || 0, min = Number(qs.get('min')) || 0, color = qs.get('color'), orden = qs.get('orden');
   /* Cada palabra buscada debe aparecer (en cualquier orden) */
   const palabras = norm(qs.get('q') || '').split(/\s+/).filter(Boolean);
   let list = visibles().filter(p =>
@@ -803,6 +829,7 @@ function filtrar(qs){
     (!oferta || disc(p) > 0) &&
     (!talla || sizeOk(p, talla)) &&
     (!max || precio(p) <= max) &&
+    (!min || precio(p) >= min) &&
     (!color || p.color === color));
   if (orden === 'precio-asc') list.sort((a, b) => precio(a) - precio(b));
   if (orden === 'precio-desc') list.sort((a, b) => precio(b) - precio(a));
@@ -889,7 +916,7 @@ const footer = `<footer class="foot">
     <div><h4>Mi cuenta</h4>
       <a href="#/login">Ingresar</a><a href="#/cuenta">Mis pedidos</a><a href="#/favoritos">Favoritos</a><a href="#/carrito">Carrito</a><a href="#/correos">Correos simulados</a></div>
     <div><h4>Tiendas Urbano</h4>
-      <a href="#/ayuda?t=nosotros">Sobre nosotros</a><a href="#/ayuda?t=terminos">Términos y condiciones</a><a href="#/ayuda?t=privacidad">Política de privacidad</a>
+      <a href="#/ayuda?t=nosotros">Quiénes somos</a><a href="#/ayuda?t=accesibilidad">Accesibilidad</a><a href="#/estilo">Guía de estilo</a><a href="#/ayuda?t=terminos">Términos y condiciones</a><a href="#/ayuda?t=privacidad">Política de privacidad</a>
       <a href="#/admin">Panel del dueño</a></div>
   </div>
   <div class="foot-bottom">© 2026 Tiendas Urbano · Prototipo para clase · Marcas y datos ficticios</div>
@@ -969,6 +996,7 @@ function homePage(){
   const destacados = (vis.some(p => p.destacado) ? vis.filter(p => p.destacado) : vis).slice(0, 4);
   const ofertas = vis.filter(p => disc(p) > 0 && stockTotal(p) > 0 && !destacados.includes(p)).sort((a, b) => disc(b) - disc(a)).slice(0, 4);
   const lista = CATS.map(c => `<a href="#/catalogo?tipo=${enc(c.t)}"><img src="${c.img}" alt="" loading="lazy" onerror="this.remove()">${c.t}<span class="chev">›</span></a>`).join('');
+  const sug = sugeridos();
   return `<div class="home">
     <aside class="home-left">
       <div class="side-cats">
@@ -983,6 +1011,9 @@ function homePage(){
     <section class="home-main">
       ${heroHTML()}
       <div class="circles" style="margin-top:14px">${cats}</div>
+
+      ${sug.length ? `<div class="sec-h"><h2>${svg('heart')} Sugeridos para ti</h2><a href="#/cuenta">Mis preferencias →</a></div>
+      <div class="grid">${sug.map(card).join('')}</div>` : ''}
 
       <div class="sec-h"><h2>${svg('star', 'i star')} Productos destacados</h2><a href="#/catalogo">Ver todos →</a></div>
       <div class="grid">${destacados.map(card).join('')}</div>
@@ -1004,7 +1035,7 @@ function homePage(){
         ${svg('mail')}
         <h3>¡No te pierdas nuestras ofertas!</h3>
         <p>Suscríbete y recibe descuentos exclusivos en tu correo.</p>
-        <div class="nl"><input type="email" name="email" required placeholder="Tu correo electrónico"><button type="submit" aria-label="Suscribirme">→</button></div>
+        <div class="nl"><input type="email" name="email" required placeholder="Tu correo electrónico" aria-label="Tu correo electrónico"><button type="submit" aria-label="Suscribirme">→</button></div>
       </form>
       <div class="social">
         <button type="button" data-act="social" data-red="Instagram" aria-label="Instagram">${svg('instagram')}</button>
@@ -1017,7 +1048,7 @@ function homePage(){
 }
 function catalogPage(qs){
   const tipo = qs.get('tipo') || '', oferta = qs.get('oferta') || '', q = qs.get('q') || '';
-  const talla = qs.get('talla') || '', max = qs.get('max') || '', color = qs.get('color') || '', orden = qs.get('orden') || '';
+  const talla = qs.get('talla') || '', max = qs.get('max') || '', min = qs.get('min') || '', color = qs.get('color') || '', orden = qs.get('orden') || '';
   const url = (over) => {
     const p = new URLSearchParams(qs);
     Object.entries(over).forEach(([k, v]) => v ? p.set(k, v) : p.delete(k));
@@ -1036,25 +1067,27 @@ function catalogPage(qs){
     <input type="hidden" name="oferta" value="${esc(oferta)}">
     <input type="hidden" name="q" value="${esc(q)}">
     <label>Talla<select name="talla"><option value="">Todas</option>${SIZES.map(s => `<option ${talla === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
-    <label>Precio<select name="max">${[['', 'Sin límite'], ['10000', 'Hasta $10.000'], ['15000', 'Hasta $15.000'], ['20000', 'Hasta $20.000'], ['30000', 'Hasta $30.000']].map(([v, t]) => `<option value="${v}" ${max === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label>Precio desde<select name="min">${[['', 'Sin mínimo'], ['5000', 'Desde $5.000'], ['10000', 'Desde $10.000'], ['15000', 'Desde $15.000'], ['20000', 'Desde $20.000']].map(([v, t]) => `<option value="${v}" ${min === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label>Precio hasta<select name="max">${[['', 'Sin límite'], ['10000', 'Hasta $10.000'], ['15000', 'Hasta $15.000'], ['20000', 'Hasta $20.000'], ['30000', 'Hasta $30.000']].map(([v, t]) => `<option value="${v}" ${max === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label>Color<select name="color"><option value="">Todos</option>${colores().map(c => `<option ${color === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
     <label>Ordenar por<select name="orden"><option value="">Relevancia</option>${Object.entries(ORDENES).map(([v, t]) => `<option value="${v}" ${orden === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   </form>`;
   const sinResultados = `<div class="empty"><p>No encontramos productos con esos filtros.</p>
     <p class="muted">Prueba con otra búsqueda:</p>
     <div class="chips" style="justify-content:center">${['vestido','jeans','polera','falda','blazer','bolso','calza'].map(t => `<a class="chip" href="#/catalogo?q=${t}">${t}</a>`).join('')}</div>
-    <a class="btn" href="#/catalogo">Ver todo el catálogo</a></div>`;
+    <div class="btnrow" style="justify-content:center">${talla || max || min || color || q ? `<a class="btn ghost" href="${url({talla:'', max:'', min:'', color:'', orden:'', q:''})}">Limpiar filtros</a>` : ''}<a class="btn" href="#/catalogo">Ver todo el catálogo</a></div></div>`;
   return `<nav class="crumbs"><a href="#/inicio">Inicio</a> / ${tipo || oferta ? `<a href="${url({tipo:'', oferta:''})}">Catálogo</a> / ${esc(tipo || 'Ofertas')}` : 'Catálogo'}</nav>
     <h2>${esc(titulo)}</h2>
     <div class="toolbar">
       <p class="muted" style="margin:0">${list.length} ${list.length === 1 ? 'producto' : 'productos'}</p>
       <span class="no-print" style="display:flex;gap:14px;flex-wrap:wrap">
-        ${talla || max || color || orden || q ? `<a class="linkbtn" href="${url({talla:'', max:'', color:'', orden:'', q:''})}">Limpiar filtros ×</a>` : ''}
+        ${talla || max || min || color || orden || q ? `<a class="linkbtn" href="${url({talla:'', max:'', min:'', color:'', orden:'', q:''})}">Limpiar filtros ×</a>` : ''}
         ${list.length ? '<button class="linkbtn" data-act="imprimir">Imprimir resultados</button><button class="linkbtn" data-act="descargarLista">Descargar lista</button>' : ''}
       </span>
     </div>
     <div class="chips no-print">${chips}</div>
     ${filtros}
+    ${enContenido(q) ? `<a class="card" href="#/ayuda?t=nosotros" style="display:block;margin-bottom:14px;text-decoration:none"><span class="muted">También en el sitio</span><br><b>Quiénes somos</b> · <span class="muted">${esc(enContenido(q))}</span></a>` : ''}
     ${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : sinResultados}`;
 }
 function productoPage(qs){
@@ -1204,7 +1237,8 @@ function checkoutPage(){
         <label>Nombre completo<input name="nombre" autocomplete="name" value="${esc(datos.nombre ?? ((usuario() && usuario().nombre) || 'Cliente de Prueba'))}"></label>
         <label>Teléfono<input name="tel" type="tel" autocomplete="tel" placeholder="+56 9 1234 5678" value="${esc(datos.tel ?? ((usuario() && usuario().tel) || '+56 9 1234 5678'))}"></label>
         ${retiro ? `<div class="card" style="background:var(--pink);box-shadow:none"><b>Tienda Urbano Providencia</b><br><span class="muted">Av. Providencia 1234, Providencia · Lunes a sábado de 10:00 a 20:00. Te avisaremos cuando tu pedido esté listo (simulado).</span></div>`
-        : `<label>Dirección<input name="dir" autocomplete="street-address" value="${esc(datos.dir ?? 'Av. Providencia 1234')}"></label>
+        : `${usuario() && (usuario().dirs || []).length ? `<label>Usar una dirección guardada<select id="selDir"><option value="">Escribir otra dirección</option>${usuario().dirs.map(x => `<option value="${x.id}" ${datos.dir === x.dir && datos.comuna === x.comuna ? 'selected' : ''}>${esc(x.nombre)}: ${esc(x.dir)}, ${esc(x.comuna)}</option>`).join('')}</select></label>` : ''}
+        <label>Dirección<input name="dir" autocomplete="street-address" value="${esc(datos.dir ?? 'Av. Providencia 1234')}"></label>
         <label>Comuna<input name="comuna" value="${esc(datos.comuna ?? 'Providencia')}"></label>
         <p class="muted" style="margin:0">Despacho a ${zonaDe(datos.comuna ?? 'Providencia').txt}: ${totales(false).envio ? fmt(zonaDe(datos.comuna ?? 'Providencia').costo) : 'gratis'} · llega aproximadamente el <b>${fechaEstimada(datos.comuna ?? 'Providencia', false)}</b>.</p>`}
         <p class="err" id="errDatos" role="alert"></p>
@@ -1362,6 +1396,7 @@ function accountPage(){
       <p style="margin:0 0 12px">Sesión iniciada como <b>${esc(u && u.nombre ? u.nombre : S.session)}</b>${u && u.nombre ? ` · ${esc(S.session)}` : ''}${u && u.rut ? `<br><span class="muted">RUT ${esc(u.rut)}${u.tel ? ' · ' + esc(u.tel) : ''}</span>` : ''}</p>
       <button class="btn ghost" data-act="logout">Cerrar sesión</button>
     </div>
+    ${u ? cuentaExtras(u) : ''}
     <h3>Mis pedidos</h3>
     <div class="card">${pedidos.length ? pedidos.map(o => `<details class="ord-d">
         <summary class="ord"><span><b>${esc(o.id)}</b> <span class="estado ${claseEstado(o.estado)}">${esc(o.estado)}</span><br><span class="muted">${esc(o.fecha)} · ${esc(METODOS[o.metodo] || '')} · ${o.retiro ? 'Retiro en tienda' : 'Despacho'}</span></span><b>${fmt(o.total)}</b></summary>
@@ -1561,6 +1596,77 @@ function textoCatalogo(qs){
     ...list.map(p => `${p.name} | ${p.tipo} | ${fmt(precio(p))}${antes(p) ? ' (antes ' + fmt(antes(p)) + ')' : ''} | ${stockTotal(p) ? 'Tallas disponibles: ' + sizesOf(p).filter(t => stockDe(p, t) > 0).join(', ') : 'Agotado'}`)].join('\r\n');
 }
 
+
+/* ===================== SUGERENCIAS, DIRECCIONES, CONTENIDO Y GUÍA DE ESTILO ===================== */
+/* Sugerencias (HU13): categorías preferidas por la clienta y las de sus compras; sin agotados ni lo ya comprado */
+function sugeridos(){
+  const u = usuario();
+  if (!u) return [];
+  const comprados = S.orders.filter(o => o.email === u.email && esVenta(o)).flatMap(o => (o.items || []).map(it => it.id));
+  const cats = new Set([...(u.prefs || []), ...comprados.map(prodById).filter(Boolean).map(p => p.tipo)]);
+  if (!cats.size) return [];
+  return visibles().filter(p => cats.has(p.tipo) && !comprados.includes(p.id) && stockTotal(p) > 0)
+    .sort((a, b) => disc(b) - disc(a) || a.id - b.id).slice(0, 4);
+}
+/* Mi cuenta: preferencias y direcciones guardadas (HU13 y HU18) */
+function cuentaExtras(u){
+  const dirs = u.dirs || [], ed = dirs.find(x => x.id === dirEdit) || null;
+  return `<div class="card" style="margin-bottom:16px">
+      <h3 style="margin-top:0">Mis preferencias</h3>
+      <p class="muted" style="margin:0 0 8px">Marca lo que te gusta y te mostraremos sugerencias en la portada.</p>
+      <div class="prefs">${CATS.map(c => `<label><input type="checkbox" data-pref="${esc(c.t)}" ${(u.prefs || []).includes(c.t) ? 'checked' : ''}> ${esc(c.t)}</label>`).join('')}</div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <h3 style="margin-top:0">Mis direcciones</h3>
+      ${dirs.length ? dirs.map(x => `<div class="dir-item"><span><b>${esc(x.nombre)}</b><br><span class="muted">${esc(x.dir)}, ${esc(x.comuna)}</span></span>
+          <span class="btnrow"><button class="btn ghost sm2" data-act="dirEditar" data-d="${x.id}">Editar</button><button class="btn ghost sm2" data-act="dirBorrar" data-d="${x.id}">Eliminar</button></span></div>`).join('')
+        : '<p class="muted" style="margin:0">Aún no tienes direcciones guardadas.</p>'}
+      <form id="fDir" class="fila-form" style="margin-top:12px" novalidate>
+        <label>Nombre<input name="nombre" maxlength="20" placeholder="Ej: Casa o Trabajo" value="${esc(ed ? ed.nombre : '')}"></label>
+        <label>Dirección<input name="dir" maxlength="80" placeholder="Calle y número" value="${esc(ed ? ed.dir : '')}"></label>
+        <label>Comuna<input name="comuna" maxlength="40" value="${esc(ed ? ed.comuna : '')}"></label>
+        <button class="btn" type="submit">${ed ? 'Guardar cambios' : 'Agregar dirección'}</button>
+        ${ed ? '<button class="btn ghost" type="button" data-act="dirCancelar">Cancelar</button>' : ''}
+      </form>
+      <p class="err" id="errDir" role="alert"></p>
+      <p class="muted" style="margin:6px 0 0">Los pedidos ya hechos conservan la dirección con que se compraron.</p>
+    </div>`;
+}
+/* Busca en el contenido institucional (HU22): devuelve un trozo del texto si coincide */
+function enContenido(q){
+  const palabras = norm(q || '').split(/\s+/).filter(Boolean);
+  if (!palabras.length) return '';
+  const textos = SECCIONES_INFO.map(([k, t]) => t + ': ' + (S.contenidos[k] || ''));
+  const todo = norm(textos.join(' ') + ' quienes somos');
+  if (!palabras.every(w => todo.includes(w))) return '';
+  const hit = textos.find(t => norm(t).includes(palabras[0])) || textos[0];
+  return hit.length > 110 ? hit.slice(0, 110) + '…' : hit;
+}
+/* Guía de estilo (MJ01): colores, tipografía y componentes que usa todo el sitio */
+function estiloPage(){
+  const colores = [['#1b3a8c', 'Azul marino', 'Botones principales, títulos y encabezados'], ['#2457d6', 'Azul', 'Enlaces y elementos activos'],
+    ['#fbe3ec', 'Rosado suave', 'Fondos destacados y avisos'], ['#fcf8fb', 'Fondo', 'Fondo general de las páginas'],
+    ['#1c2238', 'Texto', 'Texto principal'], ['#6b7280', 'Gris', 'Textos secundarios'], ['#16a34a', 'Verde', 'Confirmaciones y stock disponible'], ['#dc2626', 'Rojo', 'Errores y agotados']];
+  const ejemplo = visibles()[0];
+  return `<nav class="crumbs"><a href="#/inicio">Inicio</a> / Guía de estilo</nav>
+    <h2>Guía de estilo</h2>
+    <p class="muted" style="margin-top:0">Reglas visuales que comparten todas las pantallas del prototipo, para que se vean como un solo sitio.</p>
+    <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Colores</h3>
+      <div class="swatches">${colores.map(([h, n, u]) => `<div class="swatch"><span style="background:${h}"></span><p><b>${n}</b> · ${h}<br><span class="muted">${u}</span></p></div>`).join('')}</div></div>
+    <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Tipografía</h3>
+      <p style="font-size:28px;font-weight:800;color:var(--navy);margin:0">Poppins 800 · Títulos</p>
+      <p style="font-size:18px;font-weight:600;margin:6px 0">Poppins 600 · Subtítulos y botones</p>
+      <p style="margin:0">Poppins 400 · Texto general, mínimo 14 px (16 px en formularios del celular).</p>
+      <p style="font-family:var(--script);font-size:30px;margin:6px 0 0">Dancing Script · solo frases decorativas</p></div>
+    <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Botones y estados</h3>
+      <div class="btnrow" style="justify-content:flex-start"><button class="btn" type="button">Botón principal</button><button class="btn ghost" type="button">Botón secundario</button><button class="btn" type="button" disabled>Deshabilitado</button></div>
+      <p style="margin:12px 0 0"><span class="chip-st ok">Con stock</span> <span class="chip-st poco">Poco stock</span> <span class="chip-st agotado">Agotado</span>
+        ${ESTADOS.map(e => `<span class="estado ${claseEstado(e)}">${e}</span>`).join(' ')}</p></div>
+    <div class="card"><h3 style="margin-top:0">Tarjeta de producto</h3>
+      <div class="grid" style="max-width:260px">${ejemplo ? card(ejemplo) : ''}</div>
+      <p class="muted" style="margin:10px 0 0">Siempre con foto, marca, nombre, precio (y precio anterior tachado si hay oferta) y un botón.</p></div>`;
+}
+
 /* ===================== AYUDA Y CONTACTO ===================== */
 function tablaTallas(){
   const filas = [['XS','80–84','62–66','86–90'],['S','84–88','66–70','90–94'],['M','88–92','70–74','94–98'],['L','92–98','74–80','98–104'],['XL','98–104','80–86','104–110']];
@@ -1587,11 +1693,19 @@ const INFO = {
     <li>Por higiene, la ropa interior y los trajes de baño no tienen cambio.</li></ul>`],
   tallas: ['Guía de tallas', `<p>Mide tu cuerpo con una cinta métrica y compara con la tabla. Si estás entre dos tallas, elige la más grande.</p>${tablaTallas()}
     <p class="muted">Los accesorios son de talla única.</p>`],
-  nosotros: ['Sobre nosotros', `<p>Tiendas Urbano es una tienda de moda femenina pensada para el día a día: prendas cómodas, actuales y a buen precio, con envíos a todo Chile.</p>
-    <p class="muted">Este sitio es un prototipo para una clase de Ingeniería de Requisitos. La marca, los productos y los datos son ficticios.</p>`],
+  nosotros: ['Quiénes somos', ''],   /* se arma con S.contenidos, que edita el dueño */
   terminos: ['Términos y condiciones', `<p>Al comprar en Tiendas Urbano aceptas estas condiciones:</p>
     <ul><li>Los precios incluyen impuestos y pueden cambiar sin previo aviso.</li><li>Las ofertas son válidas hasta agotar stock.</li>
     <li>La compra se confirma cuando el pago es aprobado.</li></ul><p class="muted">Prototipo: estos términos son de ejemplo y no tienen validez legal.</p>`],
+  accesibilidad: ['Accesibilidad', `<p>Queremos que todas las personas puedan comprar en Tiendas Urbano. El sitio sigue las pautas WCAG 2.0 nivel AA y las recomendaciones de SENADIS:</p>
+    <ul><li><b>Teclado:</b> todo se puede usar con el teclado. El primer elemento de cada página es "Saltar al contenido".</li>
+    <li><b>Lectores de pantalla:</b> las imágenes tienen texto alternativo, los campos tienen etiqueta y los avisos se anuncian.</li>
+    <li><b>Contraste:</b> los botones principales tienen un contraste de 10,3 a 1 (azul marino sobre blanco) y los enlaces de 6,2 a 1; el mínimo AA es 4,5 a 1.</li>
+    <li><b>Diseño adaptable:</b> la página se ajusta a celular, tablet y computador sin perder contenido.</li>
+    <li><b>Navegadores:</b> probado en Chrome, Firefox, Edge, Safari y Opera.</li>
+    <li><b>Movimiento:</b> si tu equipo pide reducir animaciones, el banner no avanza solo.</li>
+    <li><b>Errores claros:</b> los errores de los formularios aparecen junto al campo que hay que corregir.</li></ul>
+    <p class="muted">¿Encontraste una barrera? Escríbenos desde <a class="linkbtn" href="#/contacto">Contacto</a>.</p>`],
   privacidad: ['Política de privacidad', `<p>Usamos tus datos solo para procesar tus compras y, si lo autorizas, enviarte novedades. No vendemos tu información a terceros.</p>
     <p class="muted">Prototipo: los datos se guardan solo en este navegador y no se envían a ningún servidor.</p>`]
 };
@@ -1601,7 +1715,7 @@ function infoPage(qs){
   return `<nav class="crumbs"><a href="#/inicio">Inicio</a> / Ayuda / ${INFO[t][0]}</nav>
     <div class="info-layout">
       <nav class="info-menu" aria-label="Temas de ayuda">${menu}</nav>
-      <article class="card info">${'<h2>' + INFO[t][0] + '</h2>' + INFO[t][1]}</article>
+      <article class="card info">${'<h2>' + INFO[t][0] + '</h2>' + (t === 'nosotros' ? SECCIONES_INFO.map(([k, titulo]) => `<h3>${titulo}</h3><p>${esc(S.contenidos[k] || '')}</p>`).join('') : INFO[t][1])}</article>
     </div>`;
 }
 let contactoOk = false;
@@ -1638,7 +1752,7 @@ const DUENO = {email:'dueno@urbano.cl', pass:'dueno123'};
 /* Cuentas internas de demostración: cada rol ve solo sus pestañas */
 const INTERNOS = [
   {email: DUENO.email, pass: DUENO.pass, nombre: 'Dueño', titulo: 'Panel del dueño', tabs: null},
-  {email: 'bodega@urbano.cl', pass: 'bodega123', nombre: 'Encargado de bodega', titulo: 'Panel de bodega', tabs: ['inventario']},
+  {email: 'bodega@urbano.cl', pass: 'bodega123', nombre: 'Encargado de bodega', titulo: 'Panel de bodega', tabs: ['inventario', 'salidas']},
   {email: 'despacho@urbano.cl', pass: 'despacho123', nombre: 'Despachador', titulo: 'Panel de despacho', tabs: ['despachos']}
 ];
 const rolActual = () => S.admin === true ? INTERNOS[0] : INTERNOS.find(u => u.email === S.admin) || null;
@@ -1695,9 +1809,12 @@ function adminPage(){
     ['resumen', 'Resumen'],
     ['productos', 'Productos'],
     ['inventario', `Inventario${agotados ? ` (${agotados} agotados)` : ''}`],
+    ['compras', `Compras${S.compras.filter(c => c.estado === 'En tránsito').length ? ` (${S.compras.filter(c => c.estado === 'En tránsito').length} en tránsito)` : ''}`],
     ['pedidos', `Pedidos${pendientes().length ? ` (${pendientes().length} por preparar)` : ''}`],
+    ['salidas', `Salidas de bodega${porAutorizar().length ? ` (${porAutorizar().length} por autorizar)` : ''}`],
     ['despachos', `Despachos${porDespachar ? ` (${porDespachar})` : ''}`],
     ['reportes', 'Reportes'],
+    ['contenidos', 'Quiénes somos'],
     ['mensajes', `Mensajes (${(S.mensajes || []).length})`],
     ['banners', 'Banners de portada'],
     ['ajustes', 'Ajustes']
@@ -1710,6 +1827,9 @@ function adminPage(){
   if (AD.tab === 'inventario') body = inventarioPanel();
   if (AD.tab === 'pedidos') body = listaPedidos();
   if (AD.tab === 'despachos') body = despachosPanel();
+  if (AD.tab === 'compras') body = comprasPanel();
+  if (AD.tab === 'salidas') body = salidasPanel();
+  if (AD.tab === 'contenidos') body = contenidosPanel();
   if (AD.tab === 'reportes') body = reportesPanel();
   if (AD.tab === 'mensajes') body = listaMensajes();
   if (AD.tab === 'banners') body = formBanners();
@@ -1783,6 +1903,10 @@ function inventarioPanel(){
       <p class="muted" style="margin:4px 0 0">Cuando llegue mercadería, regístrala en el formulario de abajo: queda guardado quién la ingresó y cuándo. Para correcciones rápidas usa <b>+</b> y <b>−</b> (o escribe el número). Si una talla queda en <b>0</b>, aparece tachada en la tienda.</p>
     </div>
     ${criticos.length ? `<p class="aviso" role="status" style="margin:0 0 12px"><b>Alerta de stock crítico:</b> ${criticos.length} ${criticos.length === 1 ? 'producto está agotado o con' : 'productos están agotados o con'} pocas unidades. <button class="linkbtn" data-act="adFiltro" data-f="poco">Ver poco stock</button> · <button class="linkbtn" data-act="adFiltro" data-f="agotados">Ver agotados</button></p>` : ''}
+    ${S.compras.some(c => c.estado === 'En tránsito') ? `<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 6px">Compras a proveedores por recibir</h3>
+      <p class="muted" style="margin:0 0 6px">El stock aumenta recién cuando bodega registra la recepción.</p>
+      ${S.compras.filter(c => c.estado === 'En tránsito').map(c => `<div class="dir-item"><span><b>${esc(c.doc)}</b> · ${esc(c.proveedor)}<br><span class="muted">${c.lineas.map(l => `${esc(l.nombre)} (${esc(l.talla)}) × ${l.cant}`).join(' · ')} · llega aprox. el ${fechaCL(c.llegada)}</span></span>
+        <button class="btn sm2" data-act="recibir" data-doc="${esc(c.doc)}">Registrar recepción</button></div>`).join('')}</div>` : ''}
     <form class="card" id="fEntrada" style="margin-bottom:12px" novalidate>
       <h3 style="margin:0 0 10px">Registrar entrada de mercadería</h3>
       <div class="fila-form">
@@ -1882,7 +2006,9 @@ function despachosPanel(){
   const comunas = [...new Set([...porSalir, ...enRuta].map(o => (o.datos && o.datos.comuna) || '').filter(Boolean))].sort();
   if (filtroComuna && !comunas.includes(filtroComuna)) filtroComuna = '';
   const deComuna = l => filtroComuna ? l.filter(o => o.datos && o.datos.comuna === filtroComuna) : l;
+  const a = deComuna(porSalir), b = deComuna(enRuta);
   const fila = (o, boton) => `<div class="desp">
+      ${!listoDespacho(o) && ['Pagado', 'En preparación'].includes(o.estado) ? `<p style="margin:0">${o.faltante ? `<span class="tag-mal">Incompleto</span> ${esc(o.faltante.texto)}` : !o.autorizado ? '<span class="tag-esp">Esperando autorización del dueño</span>' : '<span class="tag-esp">En preparación en bodega</span>'}</p>` : ''}
       <div class="ped-top"><div><b>${esc(o.id)}</b> <span class="estado ${claseEstado(o.estado)}">${esc(o.estado)}</span><br>
         <b>${esc((o.datos && o.datos.nombre) || '')}</b> · ${esc((o.datos && o.datos.tel) || '')}<br>
         ${esc((o.datos && o.datos.dir) || '')}, <b>${esc((o.datos && o.datos.comuna) || '')}</b></div>
@@ -1890,17 +2016,17 @@ function despachosPanel(){
       <div>${(o.items || []).map(it => `${esc(it.nombre)} · talla ${esc(it.talla)} × <b>${it.qty}</b>`).join('<br>')}</div>
       <div class="btnrow no-print" style="justify-content:flex-start">${boton}</div>
     </div>`;
-  const a = deComuna(porSalir), b = deComuna(enRuta);
   return `<div class="card" style="margin-bottom:12px">
       <b>Traslados del día · ${new Date().toLocaleDateString('es-CL', {weekday: 'long', day: 'numeric', month: 'long'})}</b>
-      <p class="muted" style="margin:4px 0 0">Pedidos pagados con despacho a domicilio. Marca <b>Despachado</b> cuando el pedido salga y <b>Entregado</b> cuando llegue: la clienta lo ve en "Mis pedidos" y recibe un correo.</p>
+      <p class="muted" style="margin:4px 0 0">Pedidos pagados con despacho a domicilio. Solo se pueden despachar los que el dueño autorizó y bodega preparó completos. Marca <b>Despachado</b> cuando el pedido salga y <b>Entregado</b> cuando llegue: la clienta lo ve en "Mis pedidos" y recibe un correo.</p>
     </div>
     <div class="fila-form no-print" style="margin-bottom:12px">
       <label>Filtrar por comuna<select id="selComuna"><option value="">Todas las comunas</option>${comunas.map(c => `<option ${c === filtroComuna ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       <button class="btn ghost" data-act="imprimir">Imprimir lista del día</button>
+      ${a.length ? '<a class="btn ghost" href="#/etiquetas">Imprimir todas las etiquetas</a>' : ''}
     </div>
     <h3>Por despachar (${a.length})</h3>
-    <div class="card">${a.length ? a.map(o => fila(o, `<button class="btn sm2" data-act="despachar" data-o="${esc(o.id)}">Marcar despachado</button>`)).join('') : '<p class="muted" style="margin:0">No hay traslados para hoy.</p>'}</div>
+    <div class="card">${a.length ? a.map(o => fila(o, `<button class="btn sm2" data-act="despachar" data-o="${esc(o.id)}" ${listoDespacho(o) ? '' : 'disabled'}>Marcar despachado</button><a class="btn ghost sm2" href="#/etiquetas?id=${enc(o.id)}">Imprimir etiqueta</a>`)).join('') : '<p class="muted" style="margin:0">No hay traslados para hoy.</p>'}</div>
     <h3>En ruta (${b.length})</h3>
     <div class="card">${b.length ? b.map(o => fila(o, `<button class="btn sm2" data-act="entregar" data-o="${esc(o.id)}">Marcar entregado</button>`)).join('') : '<p class="muted" style="margin:0">No hay pedidos en ruta.</p>'}</div>`;
 }
@@ -1911,11 +2037,14 @@ function datosRango(){
   if (desde > hasta) [desde, hasta] = [hasta, desde];
   const dentro = iso => fechaOk(iso) && iso >= desde && iso <= hasta;
   const ventas = S.orders.filter(o => esVenta(o) && dentro(o.fechaISO));
-  const compras = S.movs.filter(m => m.motivo === 'Entrada de mercadería' && dentro(m.fecha));
+  /* Compras: las registradas a proveedores y las entradas manuales con costo (las recepciones no se cuentan dos veces) */
+  const compras = [
+    ...S.compras.filter(c => dentro(c.fecha)).map(c => ({fecha: c.fecha, doc: c.doc, detalle: c.proveedor + ': ' + c.lineas.map(l => `${l.nombre} (${l.talla}) x${l.cant}`).join(' / '), cambio: c.lineas.reduce((a, l) => a + l.cant, 0), monto: c.total, estado: c.estado})),
+    ...S.movs.filter(m => m.motivo === 'Entrada de mercadería' && dentro(m.fecha)).map(m => ({fecha: m.fecha, doc: 'Entrada de mercadería', detalle: `${m.prod} (${m.talla})`, cambio: m.cambio, monto: m.cambio * (m.costo || 0), estado: 'Recibida'}))];
   return {desde, hasta, ventas, compras,
     totalVentas: ventas.reduce((a, o) => a + o.total, 0),
     unidadesVendidas: ventas.reduce((a, o) => a + (o.items || []).reduce((x, it) => x + it.qty, 0), 0),
-    totalCompras: compras.reduce((a, m) => a + m.cambio * (m.costo || 0), 0),
+    totalCompras: compras.reduce((a, m) => a + m.monto, 0),
     unidadesCompradas: compras.reduce((a, m) => a + m.cambio, 0)};
 }
 function reportesPanel(){
@@ -1934,8 +2063,8 @@ function reportesPanel(){
     </div>
     <div class="card tabla-wrap" style="margin-bottom:12px"><h4 style="margin-top:0">Ventas del período</h4>${r.ventas.length ? `<table class="tabla"><thead><tr><th>Pedido</th><th>Fecha</th><th>Clienta</th><th>Estado</th><th>Total</th></tr></thead><tbody>
       ${r.ventas.map(o => `<tr><td>${esc(o.id)}</td><td>${esc(o.fecha)}</td><td>${esc(o.email || '')}</td><td>${esc(o.estado)}</td><td>${fmt(o.total)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:0">No hay ventas en este período.</p>'}</div>
-    <div class="card tabla-wrap" style="margin-bottom:16px"><h4 style="margin-top:0">Compras (entradas de mercadería)</h4>${r.compras.length ? `<table class="tabla"><thead><tr><th>Fecha</th><th>Producto</th><th>Talla</th><th>Unidades</th><th>Costo</th></tr></thead><tbody>
-      ${r.compras.map(m => `<tr><td>${fechaCL(m.fecha)}</td><td>${esc(m.prod)}</td><td>${esc(m.talla)}</td><td>${m.cambio}</td><td>${m.costo ? fmt(m.costo * m.cambio) : '-'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:0">No hay compras registradas en este período.</p>'}</div>
+    <div class="card tabla-wrap" style="margin-bottom:16px"><h4 style="margin-top:0">Compras del período</h4>${r.compras.length ? `<table class="tabla"><thead><tr><th>Fecha</th><th>Documento</th><th>Detalle</th><th>Unidades</th><th>Costo</th><th>Estado</th></tr></thead><tbody>
+      ${r.compras.map(m => `<tr><td>${fechaCL(m.fecha)}</td><td>${esc(m.doc)}</td><td>${esc(m.detalle)}</td><td>${m.cambio}</td><td>${m.monto ? fmt(m.monto) : '-'}</td><td>${esc(m.estado)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:0">No hay compras registradas en este período.</p>'}</div>
     <h3>Reportes y alertas por correo</h3>
     <div class="card form no-print">
       <p class="muted" style="margin:0">Los reportes programados se envían solos cuando llega su fecha (cada día o cada semana), al abrir el panel. Con "Enviar ahora" puedes probarlos.</p>
@@ -1961,7 +2090,7 @@ function enviarReporte(x){
   const periodo = desde === hoy ? `del ${fechaCL(hoy)}` : `del ${fechaCL(desde)} al ${fechaCL(hoy)}`;
   let lineas;
   if (x.tipo === 'Ventas') lineas = [`Ventas ${periodo}: ${fmt(r.totalVentas)} en ${r.ventas.length} pedidos (${r.unidadesVendidas} unidades).`,
-    `Compras ${periodo}: ${fmt(r.totalCompras)} (${r.unidadesCompradas} unidades ingresadas a bodega).`];
+    `Compras ${periodo}: ${fmt(r.totalCompras)} (${r.unidadesCompradas} unidades compradas).`];
   else if (x.tipo === 'Stock') {
     const ag = PRODUCTS.filter(p => !stockTotal(p)), po = PRODUCTS.filter(p => stockTotal(p) && estadoStock(p).cls === 'poco');
     lineas = [`Productos agotados (${ag.length}): ${ag.map(p => p.name).join(', ') || 'ninguno'}.`, `Con poco stock (${po.length}): ${po.map(p => p.name).join(', ') || 'ninguno'}.`];
@@ -1985,9 +2114,130 @@ function csvResumen(){
   const r = datosRango(), c = v => '"' + String(v).replace(/"/g, '""') + '"';
   const filas = [['Tipo', 'Fecha', 'Documento', 'Detalle', 'Unidades', 'Monto']];
   r.ventas.forEach(o => filas.push(['Venta', o.fecha, o.id, (o.items || []).map(it => `${it.nombre} (${it.talla}) x${it.qty}`).join(' / '), (o.items || []).reduce((a, it) => a + it.qty, 0), o.total]));
-  r.compras.forEach(m => filas.push(['Compra', fechaCL(m.fecha), 'Entrada de mercadería', `${m.prod} (${m.talla})`, m.cambio, m.cambio * (m.costo || 0)]));
+  r.compras.forEach(m => filas.push(['Compra', fechaCL(m.fecha), m.doc, m.detalle, m.cambio, m.monto]));
   filas.push([], ['Total ventas', '', '', '', r.unidadesVendidas, r.totalVentas], ['Total compras', '', '', '', r.unidadesCompradas, r.totalCompras]);
   return filas.map(f => f.map(c).join(';')).join('\r\n');
+}
+
+/* Compras a proveedores (HU20): se registran "En tránsito" y no suman stock hasta que bodega las recibe */
+function comprasPanel(){
+  const total = compraLineas.reduce((a, l) => a + l.cant * l.costo, 0);
+  return `<div class="card" style="margin-bottom:12px">
+      <h3 style="margin-top:0">Registrar compra a proveedor</h3>
+      <form id="fLinea" class="fila-form" novalidate>
+        <label>Producto<select name="prod">${PRODUCTS.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+        <label>Talla<select name="talla">${[...SIZES, 'Única'].map(t => `<option>${t}</option>`).join('')}</select></label>
+        <label>Cantidad<input name="cant" type="number" min="1" max="999" value="10"></label>
+        <label>Costo unitario<input name="costo" type="number" min="0" placeholder="Ej: 4500"></label>
+        <button class="btn ghost" type="submit">Agregar línea</button>
+      </form>
+      <p class="err" id="errLinea" role="alert"></p>
+      ${compraLineas.length ? `<div class="tabla-wrap"><table class="tabla"><thead><tr><th>Producto</th><th>Talla</th><th>Cantidad</th><th>Costo</th><th></th></tr></thead><tbody>
+        ${compraLineas.map((l, i) => `<tr><td>${esc(l.nombre)}</td><td>${esc(l.talla)}</td><td>${l.cant}</td><td>${fmt(l.cant * l.costo)}</td><td><button class="linkbtn" data-act="lineaQuitar" data-i="${i}">Quitar</button></td></tr>`).join('')}
+        <tr><td colspan="3"><b>Total</b></td><td><b>${fmt(total)}</b></td><td></td></tr></tbody></table></div>` : '<p class="muted">Agrega al menos un producto a la compra.</p>'}
+      <form id="fCompra" class="fila-form" style="margin-top:10px" novalidate>
+        <label>Proveedor<input name="proveedor" maxlength="60" placeholder="Ej: Guangzhou Textile Co."></label>
+        <label>N° de documento<input name="doc" maxlength="30" placeholder="Ej: OC-2026-015"></label>
+        <label>Fecha de compra<input name="fecha" type="date" value="${hoyISO()}"></label>
+        <label>Llegada estimada<input name="llegada" type="date"></label>
+        <button class="btn" type="submit">Guardar compra</button>
+      </form>
+      <p class="err" id="errCompra" role="alert"></p>
+    </div>
+    <h3>Compras registradas</h3>
+    <div class="card tabla-wrap">${S.compras.length ? `<table class="tabla"><thead><tr><th>Documento</th><th>Proveedor</th><th>Fecha</th><th>Llegada</th><th>Unidades</th><th>Total</th><th>Estado</th></tr></thead><tbody>
+      ${S.compras.map(c => `<tr><td>${esc(c.doc)}</td><td>${esc(c.proveedor)}</td><td>${fechaCL(c.fecha)}</td><td>${fechaCL(c.llegada)}</td><td>${c.lineas.reduce((a, l) => a + l.cant, 0)}</td><td>${fmt(c.total)}</td><td><span class="${c.estado === 'Recibida' ? 'tag-ok' : 'tag-esp'}">${esc(c.estado)}</span></td></tr>`).join('')}</tbody></table>`
+      : '<p class="muted" style="margin:0">Todavía no hay compras registradas.</p>'}</div>`;
+}
+function recibirCompra(doc){
+  const c = S.compras.find(x => x.doc === doc);
+  if (!c || c.estado !== 'En tránsito') return;
+  const quien = (rolActual() || INTERNOS[0]).nombre;
+  c.lineas.forEach(l => {
+    const p = prodById(l.id);
+    if (!p || !sizesOf(p).includes(l.talla)) return;
+    const bien = estadoStock(p).cls === 'ok';
+    p.stock[l.talla] = Math.min(999, stockDe(p, l.talla) + l.cant);
+    registrarMov(p, l.talla, l.cant, 'Recepción de compra ' + c.doc, quien, hoyISO(), l.costo);
+    revisarCritico(p, bien);
+  });
+  c.estado = 'Recibida'; c.recibida = {quien, fecha: new Date().toLocaleString('es-CL')};
+  guardarProductos();
+  toast(`Recepción registrada: ${c.doc}. El stock se actualizó.`);
+  render();
+}
+
+/* Salidas de bodega (HU21): el dueño autoriza, bodega prepara o registra faltantes */
+const porAutorizar = () => S.orders.filter(o => o.estado === 'Pagado' && !o.autorizado);
+const porPreparar = () => S.orders.filter(o => o.autorizado && !o.preparado && ['Pagado', 'En preparación'].includes(o.estado));
+const listoDespacho = o => !!o.preparado && !o.faltante;
+const resumenItems = o => (o.items || []).map(it => `${it.nombre} (${it.talla}) × ${it.qty}`).join(' · ');
+function salidasPanel(){
+  const esDueno = !(rolActual() || INTERNOS[0]).tabs;
+  const fila = (o, acciones) => `<div class="desp">
+      <div class="ped-top"><div><b>${esc(o.id)}</b> <span class="estado ${claseEstado(o.estado)}">${esc(o.estado)}</span> · ${o.retiro ? 'Retiro en tienda' : 'Despacho a ' + esc((o.datos && o.datos.comuna) || '')}<br>
+        <span class="muted">${esc(resumenItems(o))}</span></div><b>${fmt(o.total)}</b></div>
+      ${o.autorizado ? `<p class="muted" style="margin:0">Autorizado por ${esc(o.autorizado.quien)} el ${esc(o.autorizado.fecha)}</p>` : ''}
+      ${o.faltante ? `<p style="margin:0"><span class="tag-mal">Incompleto</span> ${esc(o.faltante.texto)} <span class="muted">(${esc(o.faltante.quien)}, ${esc(o.faltante.fecha)})</span></p>` : ''}
+      <div class="btnrow" style="justify-content:flex-start">${acciones}</div>
+    </div>`;
+  const a = porAutorizar(), b = porPreparar();
+  const listos = S.orders.filter(o => o.preparado && ['En preparación', 'Listo para retiro'].includes(o.estado)).slice(0, 10);
+  return `<div class="card" style="margin-bottom:12px"><b>¿Cómo funciona?</b>
+      <p class="muted" style="margin:4px 0 0">Ningún producto sale de bodega sin autorización. El dueño autoriza cada pedido pagado; luego bodega lo prepara. Si falta algo, bodega registra el faltante y el pedido no pasa a despacho hasta completarse.</p></div>
+    <h3>Por autorizar (${a.length})</h3>
+    <div class="card">${a.length ? a.map(o => fila(o, esDueno ? `<button class="btn sm2" data-act="autorizar" data-o="${esc(o.id)}">Autorizar salida</button>`
+        : `<span class="tag-esp">Esperando autorización del dueño</span> <button class="btn ghost sm2" data-act="preparar" data-o="${esc(o.id)}">Marcar preparado</button>`)).join('')
+      : '<p class="muted" style="margin:0">No hay pedidos esperando autorización.</p>'}</div>
+    <h3>Autorizados, por preparar (${b.length})</h3>
+    <div class="card">${b.length ? b.map(o => fila(o, `<button class="btn sm2" data-act="preparar" data-o="${esc(o.id)}">Marcar preparado</button>
+        <form class="fila-form fFaltante" data-o="${esc(o.id)}" novalidate><label>¿Falta algo?<input name="texto" maxlength="80" placeholder="Ej: falta 1 unidad talla M"></label><button class="btn ghost sm2" type="submit">Registrar faltante</button></form>`)).join('')
+      : '<p class="muted" style="margin:0">No hay pedidos por preparar.</p>'}</div>
+    <h3>Preparados recientemente</h3>
+    <div class="card">${listos.length ? listos.map(o => fila(o, `<span class="tag-ok">Preparado por ${esc(o.preparado.quien)}</span>`)).join('') : '<p class="muted" style="margin:0">Todavía no hay pedidos preparados.</p>'}</div>`;
+}
+function autorizarSalida(id){
+  const o = S.orders.find(x => x.id === id), rol = rolActual() || INTERNOS[0];
+  if (!o || o.estado !== 'Pagado' || rol.tabs) { toast('Solo el dueño puede autorizar la salida de un pedido pagado'); return; }
+  o.autorizado = {quien: rol.nombre, fecha: new Date().toLocaleString('es-CL'), productos: resumenItems(o)};
+  cambiarEstado(o.id, 'En preparación');
+}
+function prepararPedido(id){
+  const o = S.orders.find(x => x.id === id);
+  if (!o) return;
+  if (!o.autorizado) { toast('No se puede preparar: el pedido no tiene autorización del dueño'); return; }
+  o.preparado = {quien: (rolActual() || INTERNOS[0]).nombre, fecha: new Date().toLocaleString('es-CL')};
+  o.faltante = null;
+  if (o.retiro) cambiarEstado(o.id, 'Listo para retiro');
+  else { save(); toast(`Pedido ${o.id} preparado: ya aparece en Despachos`); render(); }
+}
+
+/* Etiquetas de despacho (HU19): una por pedido o todas las de la lista del día */
+function etiquetasPage(qs){
+  if (!rolActual()) return `<div class="empty"><p>Las etiquetas son solo para el personal de la tienda.</p><a class="btn" href="#/admin">Entrar al panel</a></div>`;
+  const id = qs.get('id');
+  const lista = id ? S.orders.filter(o => o.id === id) : S.orders.filter(o => !o.retiro && ['Pagado', 'En preparación'].includes(o.estado));
+  if (id && lista[0] && !esVenta(lista[0])) return `<div class="empty"><p>El pedido ${esc(id)} no tiene pago aprobado: no se puede generar su etiqueta.</p><a class="btn" href="#/admin">Volver al panel</a></div>`;
+  if (!lista.length) return `<div class="empty"><p>No hay traslados para imprimir.</p><a class="btn" href="#/admin">Volver al panel</a></div>`;
+  return `<div class="btnrow no-print" style="margin-bottom:12px"><a class="btn ghost" href="#/admin">← Volver a Despachos</a><button class="btn" data-act="imprimir">Imprimir ${lista.length === 1 ? 'etiqueta' : lista.length + ' etiquetas'}</button></div>
+    <div class="etiquetas">${lista.map(o => `<div class="etiqueta">
+      <div style="display:flex;justify-content:space-between"><b>Tiendas Urbano · Despacho</b><span class="muted">${esc(o.fecha)}</span></div>
+      <div class="num">${esc(o.id)}</div>
+      <p style="margin:6px 0"><b>${esc((o.datos && o.datos.nombre) || '')}</b><br>Tel. ${esc((o.datos && o.datos.tel) || '')}</p>
+      <p style="margin:6px 0">${esc((o.datos && o.datos.dir) || '')}<br><b style="font-size:17px">${esc(((o.datos && o.datos.comuna) || '').toUpperCase())}</b></p>
+      <p class="muted" style="margin:6px 0 0">${(o.items || []).reduce((a, it) => a + it.qty, 0)} prenda(s) · Entrega estimada: ${esc(o.entrega || '-')}</p>
+    </div>`).join('')}</div>`;
+}
+
+/* Quiénes somos (HU22): el dueño edita el contenido sin tocar código */
+function contenidosPanel(){
+  return `<form id="fContenidos" class="card form" novalidate>
+      <h3 style="margin:0">Contenido de "Quiénes somos"</h3>
+      <p class="muted" style="margin:0">Lo que escribas aquí se publica de inmediato en la página <a class="linkbtn" href="#/ayuda?t=nosotros">Quiénes somos</a> y se puede encontrar con el buscador.</p>
+      ${SECCIONES_INFO.map(([k, t]) => `<label>${t}<textarea name="${k}" rows="3" maxlength="600">${esc(S.contenidos[k] || '')}</textarea></label>`).join('')}
+      <p class="err" id="errCont" role="alert"></p>
+      <button class="btn" type="submit">Publicar cambios</button>
+    </form>`;
 }
 
 function listaMensajes(){
@@ -2104,8 +2354,8 @@ function ajustes(){
 }
 
 /* ===================== RENDER Y RUTAS ===================== */
-const PAGES = {correos:correosPage, activar:activarPage, recuperar:recuperarPage, boleta:boletaPage, inicio:homePage, catalogo:catalogPage, producto:productoPage, favoritos:favPage, carrito:cartPage, checkout:checkoutPage, login:loginPage, registro:registerPage, cuenta:accountPage, ayuda:infoPage, contacto:contactoPage};
-const TITULOS = {correos:'Correos simulados', activar:'Activar cuenta', recuperar:'Recuperar contraseña', boleta:'Boleta electrónica', inicio:'Moda que te inspira', catalogo:'Catálogo', favoritos:'Mis favoritos', carrito:'Tu carrito', checkout:'Pago', login:'Iniciar sesión', registro:'Crear cuenta', cuenta:'Mi cuenta', ayuda:'Ayuda', contacto:'Contacto', admin:'Panel del dueño'};
+const PAGES = {estilo:estiloPage, etiquetas:etiquetasPage, correos:correosPage, activar:activarPage, recuperar:recuperarPage, boleta:boletaPage, inicio:homePage, catalogo:catalogPage, producto:productoPage, favoritos:favPage, carrito:cartPage, checkout:checkoutPage, login:loginPage, registro:registerPage, cuenta:accountPage, ayuda:infoPage, contacto:contactoPage};
+const TITULOS = {estilo:'Guía de estilo', etiquetas:'Etiquetas de despacho', correos:'Correos simulados', activar:'Activar cuenta', recuperar:'Recuperar contraseña', boleta:'Boleta electrónica', inicio:'Moda que te inspira', catalogo:'Catálogo', favoritos:'Mis favoritos', carrito:'Tu carrito', checkout:'Pago', login:'Iniciar sesión', registro:'Crear cuenta', cuenta:'Mi cuenta', ayuda:'Ayuda', contacto:'Contacto', admin:'Panel del dueño'};
 const APP = document.getElementById('app');
 /* Adónde ir después de entrar o registrarse (solo páginas conocidas, para no redirigir a cualquier lado) */
 const destino = qs => ({checkout:'#/checkout', cuenta:'#/cuenta', favoritos:'#/favoritos', carrito:'#/carrito'}[qs.get('next')] || '#/inicio');
@@ -2287,7 +2537,23 @@ const ACT = {
   imprimir(){ window.print(); },
   descargarLista(){ descargar('catalogo-tiendas-urbano.txt', textoCatalogo(route().qs)); toast('Lista descargada'); },
   exportar(){ const r = datosRango(); descargar(`resumen-${r.desde}-al-${r.hasta}.csv`, csvResumen(), 'text/csv;charset=utf-8'); toast('Resumen exportado'); },
-  despachar(el){ cambiarEstado(el.dataset.o, 'Enviado'); },
+  despachar(el){
+    const o = S.orders.find(x => x.id === el.dataset.o);
+    if (!o || !listoDespacho(o)) { toast('Este pedido todavía no está autorizado y preparado completo en bodega'); return; }
+    cambiarEstado(o.id, 'Enviado');
+  },
+  autorizar(el){ autorizarSalida(el.dataset.o); },
+  preparar(el){ prepararPedido(el.dataset.o); },
+  recibir(el){ recibirCompra(el.dataset.doc); },
+  lineaQuitar(el){ compraLineas.splice(Number(el.dataset.i), 1); render(); },
+  dirEditar(el){ dirEdit = Number(el.dataset.d); render(); },
+  dirCancelar(){ dirEdit = null; render(); },
+  dirBorrar(el){
+    const u = usuario(); if (!u) return;
+    u.dirs = (u.dirs || []).filter(x => x.id !== Number(el.dataset.d));
+    if (dirEdit === Number(el.dataset.d)) dirEdit = null;
+    save(); toast('Dirección eliminada'); render();
+  },
   entregar(el){ cambiarEstado(el.dataset.o, 'Entregado'); },
   repEnviar(el){ const x = S.reportes[Number(el.dataset.i)]; if (x) { enviarReporte(x); toast(`Reporte de ${x.tipo.toLowerCase()} enviado a ${x.para} (simulado)`); render(); } },
   repQuitar(el){ S.reportes.splice(Number(el.dataset.i), 1); save(); render(); },
@@ -2432,6 +2698,18 @@ document.addEventListener('change', e => {
   }
   if (e.target.name === 'pago') { pagoSel = e.target.value; render(); return; }
   if (e.target.id === 'selComuna') { filtroComuna = e.target.value; render(); return; }
+  if (e.target.dataset && e.target.dataset.pref && usuario()) {
+    const u = usuario(), t = e.target.dataset.pref;
+    u.prefs = e.target.checked ? [...new Set([...(u.prefs || []), t])] : (u.prefs || []).filter(x => x !== t);
+    save(); toast('Preferencias guardadas'); return;
+  }
+  if (e.target.id === 'selDir' && usuario()) {
+    const x = (usuario().dirs || []).find(d => d.id === Number(e.target.value));
+    const f = e.target.form || document.getElementById('fDatos');
+    ['nombre', 'tel'].forEach(k => { if (f && f[k]) datos[k] = f[k].value; });
+    if (x) { datos.dir = x.dir; datos.comuna = x.comuna; } else { datos.dir = ''; datos.comuna = ''; }
+    render(); return;
+  }
   if (e.target.dataset && e.target.dataset.alerta) { S.alertas[e.target.dataset.alerta] = e.target.checked; save(); toast('Preferencia de alertas guardada'); return; }
   /* Al cambiar la comuna se recalcula el costo y la fecha estimada del despacho */
   if (e.target.name === 'comuna' && e.target.form && e.target.form.id === 'fDatos') {
@@ -2492,6 +2770,68 @@ document.addEventListener('submit', e => {
     revisarCritico(p, bien);
     guardarProductos();
     toast(`Entrada registrada: ${p.name} talla ${d.talla} +${cant}`); render();
+    return;
+  }
+
+  if (f.classList && f.classList.contains('fFaltante')) {
+    const o = S.orders.find(x => x.id === f.dataset.o), texto = (d.texto || '').trim();
+    if (!o || !o.autorizado) return;
+    if (texto.length < 3) { toast('Describe qué falta'); return; }
+    o.faltante = {texto, quien: (rolActual() || INTERNOS[0]).nombre, fecha: new Date().toLocaleString('es-CL')};
+    o.preparado = null; save();
+    toast(`Faltante registrado en ${o.id}: el pedido no pasa a despacho hasta completarse`); render();
+    return;
+  }
+
+  if (f.id === 'fLinea') {
+    const p = prodById(Number(d.prod)), cant = Math.floor(Number(d.cant)), costo = Math.round(Number(d.costo)), err = f.parentElement.querySelector('#errLinea');
+    if (!p) { err.textContent = 'Elige un producto.'; return; }
+    if (!sizesOf(p).includes(d.talla)) { err.textContent = `Ese producto usa ${sizesOf(p).length === 1 ? 'talla única' : 'tallas XS a XL'}.`; return; }
+    if (!(cant >= 1 && cant <= 999)) { err.textContent = 'La cantidad debe ser un número entre 1 y 999.'; return; }
+    if (!(costo >= 0) || d.costo === '') { err.textContent = 'Escribe el costo unitario.'; return; }
+    compraLineas.push({id: p.id, nombre: p.name, talla: d.talla, cant, costo});
+    render();
+    return;
+  }
+
+  if (f.id === 'fCompra') {
+    const v = k => (d[k] || '').trim(), err = f.parentElement.querySelector('#errCompra');
+    if (v('proveedor').length < 2) { err.textContent = 'Escribe el nombre del proveedor.'; return; }
+    if (v('doc').length < 2) { err.textContent = 'Escribe el número de documento.'; return; }
+    if (S.compras.some(c => norm(c.doc) === norm(v('doc')))) { err.textContent = `El documento ${v('doc')} ya está registrado: está duplicado.`; return; }
+    if (!fechaOk(d.fecha) || !fechaOk(d.llegada)) { err.textContent = 'Completa la fecha de compra y la fecha estimada de llegada.'; return; }
+    if (d.llegada < d.fecha) { err.textContent = 'La llegada no puede ser antes de la compra.'; return; }
+    if (!compraLineas.length) { err.textContent = 'Agrega al menos un producto a la compra.'; return; }
+    S.compras.unshift({doc: v('doc'), proveedor: v('proveedor'), fecha: d.fecha, llegada: d.llegada, lineas: compraLineas, total: compraLineas.reduce((a, l) => a + l.cant * l.costo, 0), estado: 'En tránsito'});
+    compraLineas = []; save();
+    toast(`Compra ${v('doc')} guardada como "En tránsito"`); render();
+    return;
+  }
+
+  if (f.id === 'fContenidos') {
+    const nuevo = {};
+    for (const [k] of SECCIONES_INFO) {
+      const t = (d[k] || '').trim();
+      if (t.length < 5) { f.querySelector('#errCont').textContent = 'Ninguna sección puede quedar vacía.'; return; }
+      nuevo[k] = t;
+    }
+    S.contenidos = nuevo; save();
+    toast('Contenido publicado en "Quiénes somos"'); render();
+    return;
+  }
+
+  if (f.id === 'fDir') {
+    const u = usuario(), v = k => (d[k] || '').trim(), err = document.getElementById('errDir');
+    if (!u) return;
+    if (v('nombre').length < 2) { err.textContent = 'Ponle un nombre a la dirección (ej: Casa).'; return; }
+    if (v('dir').length < 5) { err.textContent = 'Escribe la dirección (calle y número).'; return; }
+    if (v('comuna').length < 3) { err.textContent = 'Escribe la comuna.'; return; }
+    u.dirs ||= [];
+    const x = u.dirs.find(y => y.id === dirEdit);
+    if (x) Object.assign(x, {nombre: v('nombre'), dir: v('dir'), comuna: v('comuna')});
+    else u.dirs.push({id: Math.max(0, ...u.dirs.map(y => y.id)) + 1, nombre: v('nombre'), dir: v('dir'), comuna: v('comuna')});
+    dirEdit = null; save();
+    toast(x ? 'Dirección actualizada' : 'Dirección guardada'); render();
     return;
   }
 
