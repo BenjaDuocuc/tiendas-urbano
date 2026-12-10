@@ -35,6 +35,7 @@
   S.users = []; S.cart = []; S.fav = []; S.orders = []; S.session = null; S.admin = false; S.news = []; S.mensajes = [];
   S.prods = null; S.slides = null; S.correos = []; S.movs = []; S.folio = 1000; S.alertas = {venta: true, stock: true};
   S.reportes = [{tipo: 'Ventas', frec: 'Diario', para: 'dueno@urbano.cl', ultimo: ''}];
+  S.compras = []; S.contenidos = JSON.parse(JSON.stringify(CONTENIDOS)); compraLineas = []; dirEdit = null;
   PRODUCTS = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS)); PRODUCTS.forEach(prepararStock); SLIDES = JSON.parse(JSON.stringify(DEFAULT_SLIDES));
   save();
 
@@ -456,9 +457,35 @@
   await enviar($('#fProducto'), {desde: ayer, hasta: hoy, ubic: 'Pasillo Z, estante 9'});
   ok('El dueño define la vigencia de la oferta y la ubicación en bodega', prodById(ofe.id).desde === ayer && prodById(ofe.id).hasta === hoy && prodById(ofe.id).ubic === 'Pasillo Z, estante 9' && disc(prodById(ofe.id)) > 0);
 
-  /* Despachos */
-  AD = {tab: 'despachos', edit: null, filtro: 'todos'}; await ir('#/inicio'); await ir('#/admin');
+  /* Salidas de bodega (HU21), despachos (HU10) y etiquetas (HU19) */
+  const irTab = async t => { AD = {tab: t, edit: null, filtro: 'todos'}; await ir('#/inicio'); await ir('#/admin'); };
+  await irTab('despachos');
   ok('Despachos lista el pedido pagado con dirección y productos', txt().includes(rech.id) && txt().includes('Av. Alemania 0450') && txt().includes('Temuco'));
+  ok('Un pedido sin autorización no se puede despachar', $(`[data-act=despachar][data-o="${rech.id}"]`).disabled && txt().includes('Esperando autorización'));
+  await irTab('salidas');
+  prepararPedido(rech.id); await espera(60);
+  ok('Bodega no puede preparar un pedido sin autorización del dueño', !S.orders.find(o => o.id === rech.id).preparado);
+  $(`[data-act=autorizar][data-o="${rech.id}"]`).click(); await espera(120);
+  const aut = S.orders.find(o => o.id === rech.id).autorizado;
+  ok('La autorización registra quién, cuándo y qué productos', aut && aut.quien === 'Dueño' && !!aut.fecha && aut.productos.includes(prodById(2).name));
+  await enviar($(`form.fFaltante[data-o="${rech.id}"]`), {texto: 'Falta 1 unidad talla S'});
+  ok('Bodega registra un faltante y el pedido queda incompleto', !!S.orders.find(o => o.id === rech.id).faltante);
+  await irTab('despachos');
+  ok('Un pedido incompleto no aparece como listo para despachar', $(`[data-act=despachar][data-o="${rech.id}"]`).disabled && txt().includes('Incompleto'));
+  await irTab('salidas');
+  $(`[data-act=preparar][data-o="${rech.id}"]`).click(); await espera(120);
+  ok('Bodega marca el pedido como preparado', listoDespacho(S.orders.find(o => o.id === rech.id)));
+  await irTab('despachos');
+  ok('Despachos ofrece imprimir la etiqueta de cada pedido y todas las del día', !!$(`a[href="#/etiquetas?id=${rech.id}"]`) && !!$('a[href="#/etiquetas"]'));
+  await ir('#/etiquetas?id=' + rech.id);
+  ok('La etiqueta tiene número de pedido, nombre, teléfono, dirección y comuna', ['Ana Pérez', '8765 4321', 'Av. Alemania 0450', 'TEMUCO'].every(t => txt().includes(t)) && $$('.etiqueta').length === 1);
+  S.orders.push({id: 'UR-000001', email: 'ana@prueba', estado: 'Pendiente de pago', items: [], datos: {}, total: 1000, fecha: '-'}); save();
+  await ir('#/etiquetas?id=UR-000001');
+  ok('Un pedido sin pago aprobado no genera etiqueta', txt().includes('no tiene pago aprobado') && !$('.etiqueta'));
+  S.orders = S.orders.filter(o => o.id !== 'UR-000001'); save();
+  await ir('#/etiquetas');
+  ok('"Imprimir todas" genera una etiqueta por cada pedido de la lista', $$('.etiqueta').length >= 1 && $$('.etiqueta').length === S.orders.filter(o => !o.retiro && ['Pagado', 'En preparación'].includes(o.estado)).length);
+  await irTab('despachos');
   $(`[data-act=despachar][data-o="${rech.id}"]`).click(); await espera(120);
   ok('"Marcar despachado" cambia el estado a "Enviado"', S.orders.find(o => o.id === rech.id).estado === 'Enviado');
   $(`[data-act=entregar][data-o="${rech.id}"]`).click(); await espera(120);
@@ -509,7 +536,14 @@
   ok('Bodega y despacho no pueden restaurar la tienda', !$('[data-act=adRestaurar]'));
   $('[data-act=adSalir]').click(); await espera(80); await ir('#/admin');
   await enviar($('#fAdminLogin'), {email: 'bodega@urbano.cl', pass: 'bodega123'});
-  ok('El encargado de bodega solo ve Inventario', $$('[data-act=adTab]').map(b => b.dataset.t).join() === 'inventario,ajustes');
+  ok('El encargado de bodega solo ve Inventario y Salidas', $$('[data-act=adTab]').map(b => b.dataset.t).join() === 'inventario,salidas,ajustes');
+  S.orders.push({id: 'UR-000002', email: 'ana@prueba', estado: 'Pagado', items: [{id: 2, nombre: prodById(2).name, talla: 'S', qty: 1, precio: 1}], datos: {comuna: 'Ñuñoa'}, total: 1, fecha: '-'}); save();
+  $('[data-act=adTab][data-t=salidas]').click(); await espera(80);
+  ok('Bodega no puede autorizar salidas', !$('[data-act=autorizar]') && txt().includes('Esperando autorización del dueño'));
+  autorizarSalida('UR-000002');
+  ok('Solo el dueño autoriza (también por código)', !S.orders.find(o => o.id === 'UR-000002').autorizado);
+  S.orders = S.orders.filter(o => o.id !== 'UR-000002'); save();
+  $('[data-act=adTab][data-t=inventario]').click(); await espera(80);
   await enviar($('#fEntrada'), {prod: '7', talla: 'L', cant: '1', fecha: hoy});
   ok('La entrada queda a nombre del encargado de bodega', S.movs[0].quien === 'Encargado de bodega');
   S.admin = false; save();
@@ -522,6 +556,111 @@
   await ir('#/producto?id=1');
   ok('La ficha permite compartir en X, Facebook, Instagram y YouTube', ['Compartir en X', 'Compartir en Facebook', 'Abrir Instagram', 'Abrir YouTube'].every(l => $(`.share a[aria-label="${l}"][target=_blank]`)));
   S.cart = []; save();
+
+  /* Historias de los sprints 2 y 3 en el prototipo */
+  /* HU17: filtros por talla y rango de precio */
+  await ir('#/catalogo?tipo=Vestidos&min=15000&max=20000');
+  const enRango = $$('.prices b').map(b => Number(b.textContent.replace(/\D/g, '')));
+  ok('Filtro por rango de precio (desde y hasta)', enRango.length > 0 && enRango.every(x => x >= 15000 && x <= 20000));
+  const conM = filtrar(new URLSearchParams('tipo=Vestidos&talla=M'));
+  await ir('#/catalogo?tipo=Vestidos&talla=M');
+  ok('Filtro por talla muestra solo productos con esa talla disponible', conM.every(p => stockDe(p, 'M') > 0) && $$('.pcard').length === conM.length);
+  await ir('#/catalogo?min=20000&max=10000');
+  ok('Sin resultados muestra un mensaje y el botón para limpiar filtros', txt().includes('No encontramos') && $$('.empty a').some(a => a.textContent === 'Limpiar filtros'));
+
+  /* HU13: sugerencias */
+  S.admin = false; S.session = 'ana@prueba'; save();
+  await ir('#/cuenta');
+  $('input[data-pref="Faldas"]').click(); await espera(80);
+  ok('La clienta guarda sus preferencias', S.users.find(u => u.email === 'ana@prueba').prefs.includes('Faldas'));
+  await ir('#/inicio');
+  const sug = sugeridos();
+  ok('La portada muestra sugerencias según preferencias y compras', txt().includes('Sugeridos para ti') && sug.some(p => p.tipo === 'Faldas'));
+  ok('Las sugerencias no incluyen productos agotados', sug.length > 0 && sug.every(p => stockTotal(p) > 0));
+  const fal = sug.find(p => p.tipo === 'Faldas');
+  sizesOf(fal).forEach(t => cambiarStock(fal.id, t, 0));
+  ok('Si un producto sugerido se agota, deja de aparecer', !sugeridos().some(p => p.id === fal.id));
+  sizesOf(fal).forEach(t => cambiarStock(fal.id, t, 5));
+  S.session = null; save(); await ir('#/catalogo'); await ir('#/inicio');
+  ok('Sin compras ni preferencias se ven los destacados', !txt().includes('Sugeridos para ti') && txt().includes('Productos destacados'));
+  S.session = 'ana@prueba'; save();
+
+  /* HU18: varias direcciones */
+  await ir('#/cuenta');
+  await enviar($('#fDir'), {nombre: 'Trabajo', dir: 'Av. Apoquindo 3000', comuna: 'Las Condes'});
+  await enviar($('#fDir'), {nombre: 'Casa playa', dir: 'Av. Perú 500', comuna: 'Viña del Mar'});
+  const dirsAna = S.users.find(u => u.email === 'ana@prueba').dirs;
+  ok('La clienta guarda varias direcciones con nombre', dirsAna.length === 2 && dirsAna[0].nombre === 'Trabajo');
+  S.cart = []; addCart(2, 'S', 1); datos = {}; save();
+  await ir('#/checkout');
+  const selD = $('#selDir'); selD.value = String(dirsAna[1].id); selD.dispatchEvent(new Event('change', {bubbles: true})); await espera(120);
+  ok('Al elegir una dirección guardada el despacho se recalcula según su comuna', $('#fDatos input[name=comuna]').value === 'Viña del Mar' && totales(false).envio === COSTO_REGIONES);
+  await enviar($('#fDatos'), {nombre: 'Ana Pérez', tel: '+56 9 8765 4321'});
+  await pagarYAprobar();
+  const conDir = S.orders[0];
+  await ir('#/cuenta');
+  $(`[data-act=dirEditar][data-d="${dirsAna[1].id}"]`).click(); await espera(80);
+  await enviar($('#fDir'), {nombre: 'Casa playa', dir: 'Av. Libertad 100', comuna: 'Viña del Mar'});
+  $(`[data-act=dirBorrar][data-d="${dirsAna[0].id}"]`).click(); await espera(80);
+  ok('Editar o eliminar direcciones no cambia los pedidos anteriores', S.users.find(u => u.email === 'ana@prueba').dirs.length === 1 && S.orders.find(o => o.id === conDir.id).datos.dir === 'Av. Perú 500');
+
+  /* HU20: compras a proveedores */
+  S.admin = true; save(); await irTab('compras');
+  const st9 = stockDe(prodById(9), 'M');
+  await enviar($('#fLinea'), {prod: '9', talla: 'M', cant: '12', costo: '5000'});
+  await enviar($('#fLinea'), {prod: '51', talla: 'M', cant: '3', costo: '2000'});
+  ok('La línea de compra valida la talla del producto', $('#errLinea').textContent.includes('talla única'));
+  await enviar($('#fLinea'), {prod: '51', talla: 'Única', cant: '3', costo: '2000'});
+  await enviar($('#fCompra'), {proveedor: 'Guangzhou Textile Co.', doc: 'OC-001', fecha: hoy, llegada: hoy});
+  const oc = S.compras.find(c => c.doc === 'OC-001');
+  ok('La compra se guarda "En tránsito" con proveedor, productos, costos y llegada', oc && oc.estado === 'En tránsito' && oc.lineas.length === 2 && oc.total === 66000 && oc.llegada === hoy);
+  ok('Registrar la compra no aumenta el stock', stockDe(prodById(9), 'M') === st9);
+  await enviar($('#fLinea'), {prod: '9', talla: 'S', cant: '1', costo: '5000'});
+  await enviar($('#fCompra'), {proveedor: 'Otro', doc: 'oc-001', fecha: hoy, llegada: hoy});
+  ok('Un documento repetido se avisa como duplicado', $('#errCompra').textContent.includes('duplicado') && S.compras.length === 1);
+  compraLineas = [];
+  await irTab('inventario');
+  $('[data-act=recibir][data-doc="OC-001"]').click(); await espera(120);
+  ok('Bodega registra la recepción y recién ahí sube el stock', stockDe(prodById(9), 'M') === st9 + 12 && S.compras[0].estado === 'Recibida' && S.movs.some(m => m.motivo.includes('Recepción de compra OC-001')));
+  rango = {desde: '', hasta: ''}; await irTab('reportes');
+  ok('El resumen de compras incluye las compras registradas', txt().includes('OC-001') && datosRango().totalCompras >= 66000);
+
+  /* HU22: información institucional */
+  await irTab('contenidos');
+  await enviar($('#fContenidos'), {...S.contenidos, eventos: 'Desfile de primavera el 15 de septiembre en Providencia.'});
+  await ir('#/ayuda?t=nosotros');
+  ok('"Quiénes somos" muestra empresa, servicios, contacto, eventos y descuentos', ['La empresa', 'Servicios', 'Contacto', 'Eventos', 'Descuentos'].every(t => txt().includes(t)));
+  ok('El dueño edita el contenido y se publica sin tocar código', txt().includes('Desfile de primavera'));
+  await ir('#/catalogo?q=desfile');
+  ok('El buscador encuentra el contenido institucional', !!$('#app a[href="#/ayuda?t=nosotros"]') && txt().includes('Quiénes somos'));
+
+  /* MJ01: guía de estilo */
+  await ir('#/estilo');
+  ok('Guía de estilo con colores, tipografía, botones y tarjeta de producto', $$('.swatch').length >= 6 && txt().includes('Tipografía') && $$('#app .pcard').length === 1);
+
+  /* HU15: accesibilidad */
+  const fallasA11y = [];
+  const auditar = r => {
+    $$('#app img').forEach(i => { if (!i.hasAttribute('alt')) fallasA11y.push(r + ': imagen sin alt'); });
+    $$('#app input:not([type=hidden]), #app select, #app textarea').forEach(el => {
+      if (!(el.closest('label') || el.getAttribute('aria-label') || (el.id && document.querySelector(`label[for="${el.id}"]`)))) fallasA11y.push(r + ': campo sin etiqueta ' + (el.name || el.id));
+    });
+    $$('#app button, #app a[href]').forEach(el => {
+      const nombre = el.textContent.trim() || el.getAttribute('aria-label') || [...el.querySelectorAll('img[alt]')].map(i => i.alt).join('').trim();
+      if (!nombre) fallasA11y.push(r + ': control sin nombre ' + el.outerHTML.slice(0, 90));
+    });
+  };
+  S.cart = []; addCart(3, 'M', 1) || addCart(3, 'S', 1); save();
+  for (const r of ['#/inicio', '#/catalogo', '#/producto?id=1', '#/carrito', '#/checkout', '#/cuenta', '#/contacto', '#/correos', '#/ayuda?t=accesibilidad', '#/estilo', '#/favoritos']) { await ir(r); auditar(r); }
+  for (const t of ['resumen', 'productos', 'inventario', 'compras', 'pedidos', 'salidas', 'despachos', 'reportes', 'contenidos', 'mensajes', 'banners', 'ajustes']) { await irTab(t); auditar('panel ' + t); }
+  S.session = null; save();
+  for (const r of ['#/login', '#/registro', '#/recuperar', '#/activar']) { await ir(r); auditar(r); }
+  S.session = 'ana@prueba'; S.cart = []; save();
+  ok('Accesibilidad: imágenes con texto alternativo, campos con etiqueta y botones con nombre en todas las pantallas', !fallasA11y.length, fallasA11y.slice(0, 6).join(' | '));
+  ok('Hay un enlace "Saltar al contenido" y el idioma de la página es español', document.documentElement.lang === 'es' && (await ir('#/inicio'), !!$('[data-act=saltar]')));
+  await ir('#/ayuda?t=accesibilidad');
+  ok('La página de accesibilidad informa el cumplimiento de WCAG 2.0 AA', txt().includes('WCAG 2.0') && txt().includes('4,5 a 1'));
+  S.admin = false; S.cart = []; save();
 
   /* 21. Prueba caótica: 400 acciones al azar */
   const antesErr = errores.length;
