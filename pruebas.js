@@ -17,6 +17,10 @@
   const errores = [];
   window.addEventListener('error', e => errores.push(e.message));
   window.confirm = () => true;   /* acepta los "¿Seguro?" del panel del dueño */
+  window.print = () => {};        /* no abrir el diálogo de impresión durante las pruebas */
+  window.descargar = (n, t) => { window.__descarga = {n, t}; };   /* no descargar archivos de verdad */
+  const pagarYAprobar = async () => { $('[data-act=pagar]').click(); await espera(150); $('[data-act=pagoOk]').click(); await espera(150); };
+  const fechaLocal = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const enviar = async (form, valores) => {
     Object.entries(valores).forEach(([k, v]) => {
       const el = form.elements[k];
@@ -29,14 +33,16 @@
   /* Empezar desde cero */
   localStorage.removeItem(KEY);
   S.users = []; S.cart = []; S.fav = []; S.orders = []; S.session = null; S.admin = false; S.news = []; S.mensajes = [];
-  S.prods = null; S.slides = null;
+  S.prods = null; S.slides = null; S.correos = []; S.movs = []; S.folio = 1000; S.alertas = {venta: true, stock: true};
+  S.reportes = [{tipo: 'Ventas', frec: 'Diario', para: 'dueno@urbano.cl', ultimo: ''}];
   PRODUCTS = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS)); PRODUCTS.forEach(prepararStock); SLIDES = JSON.parse(JSON.stringify(DEFAULT_SLIDES));
   save();
 
   /* 1. Todas las páginas cargan */
   for (const h of ['#/inicio', '#/catalogo', '#/producto?id=1', '#/producto?id=9999', '#/producto?id=abc', '#/favoritos', '#/carrito',
                    '#/ayuda?t=faq', '#/ayuda?t=envios', '#/ayuda?t=cambios', '#/ayuda?t=tallas', '#/ayuda?t=nosotros', '#/ayuda?t=terminos',
-                   '#/ayuda?t=privacidad', '#/ayuda?t=noexiste', '#/contacto', '#/login', '#/registro', '#/admin', '#/pagina-rara']) {
+                   '#/ayuda?t=privacidad', '#/ayuda?t=noexiste', '#/contacto', '#/login', '#/registro', '#/admin', '#/pagina-rara',
+                   '#/correos', '#/recuperar', '#/activar', '#/boleta?id=nada']) {
     await ir(h);
     ok(`Carga ${h}`, document.getElementById('app').innerHTML.length > 200);
   }
@@ -118,32 +124,59 @@
   ok('Íconos de redes no sacan de la página', location.hash === '#/inicio');
   ok('Ningún enlace del pie apunta a "#" vacío', $$('footer a').every(a => a.getAttribute('href') !== '#'));
 
-  /* 9. Cuenta: checkout sin sesión → registro → vuelve al checkout */
+  /* 9. Cuenta: registro con RUT, activación por correo con clave temporal, login y recuperación */
   await ir('#/checkout');
   ok('Checkout sin sesión pide iniciar sesión', location.hash.startsWith('#/login') && txt().includes('terminar tu compra'));
   $$('a').find(a => a.textContent === 'Crear cuenta').click(); await espera(150);
   ok('"Crear cuenta" conserva el destino', location.hash.includes('next=checkout'));
-  await enviar($('#fRegistro'), {email: 'no-es-correo', pass: '1234'});
+  const reg = {nombre: 'Ana Pérez', rut: '11.111.111-1', email: 'Ana@Prueba', tel: '+56 9 1234 5678', terms: true};
+  await enviar($('#fRegistro'), {...reg, email: 'no-es-correo'});
   ok('Registro rechaza correo inválido', txt().includes('email válido'));
-  await enviar($('#fRegistro'), {email: 'Ana@Prueba', pass: '12'});
-  ok('Registro rechaza contraseña corta', txt().includes('al menos 4'));
-  await enviar($('#fRegistro'), {email: 'Ana@Prueba', pass: '1234', terms: true});
-  ok('Registro lleva directo al pago', location.hash === '#/checkout' && estado().session === 'ana@prueba');
+  await enviar($('#fRegistro'), {...reg, rut: '11.111.111-2'});
+  ok('Registro valida el dígito verificador del RUT', txt().includes('RUT no válido') && $('#fRegistro input[name=rut]').getAttribute('aria-invalid') === 'true');
+  await enviar($('#fRegistro'), {...reg, nombre: '', tel: '12'});
+  ok('Registro marca cada campo con error', $$('#fRegistro .fld-err').length === 2 && !estado().users.length);
+  await enviar($('#fRegistro'), reg);
+  const ana = estado().users.find(u => u.email === 'ana@prueba');
+  ok('Registro crea la cuenta "pendiente" sin iniciar sesión', ana && ana.estado === 'pendiente' && !estado().session);
+  const correoAct = estado().correos[0];
+  ok('Registro envía un correo con enlace de activación y clave temporal', correoAct.para === 'ana@prueba' && correoAct.parrafos.join(' ').includes(ana.temp) && correoAct.enlace.href.startsWith('#/activar'));
+  await ir('#/login'); await enviar($('#fLogin'), {email: 'ana@prueba', pass: '1234'});
+  ok('Una cuenta pendiente no puede iniciar sesión', !estado().session);
+  await ir(correoAct.enlace.href);
+  await enviar($('#fActivar'), {temp: 'XXXXXX', pass: '1234', pass2: '1234'});
+  ok('Activación rechaza una clave temporal incorrecta', txt().includes('no es correcta'));
+  await enviar($('#fActivar'), {temp: ana.temp.toLowerCase(), pass: '1234', pass2: '1235'});
+  ok('Activación exige repetir la misma contraseña', txt().includes('no coinciden'));
+  await enviar($('#fActivar'), {temp: ana.temp, pass: '1234', pass2: '1234'});
+  ok('Activar la cuenta inicia sesión y vuelve al pago', location.hash === '#/checkout' && estado().session === 'ana@prueba' && estado().users[0].estado === 'activa');
+  ok('La clave temporal sirve una sola vez', !estado().users[0].temp);
+  ok('El menú muestra el nombre de la clienta', $$('nav.menu a').some(a => a.textContent.includes('Ana')));
   await ir('#/login'); await espera(80);
   ok('Con sesión iniciada, /login redirige', !location.hash.startsWith('#/login'));
   await ir('#/cuenta'); $('[data-act=logout]').click(); await espera(120);
-  await ir('#/login');
+  await ir('#/cuenta');
+  ok('Después de cerrar sesión, "Mi cuenta" pide iniciar sesión', location.hash.startsWith('#/login'));
   await enviar($('#fLogin'), {email: 'ana@prueba', pass: 'mala'});
-  ok('Login con contraseña incorrecta avisa', txt().includes('contraseña no es correcta'));
+  const msgMalo = $('#fLogin .err').textContent;
+  ok('Login con contraseña incorrecta avisa', msgMalo.includes('incorrectos'));
   await enviar($('#fLogin'), {email: 'nadie@x', pass: '1234'});
-  ok('Login con cuenta inexistente avisa', txt().includes('No existe una cuenta'));
+  ok('El mensaje de error no revela cuál dato está malo', $('#fLogin .err').textContent === msgMalo);
   await enviar($('#fLogin'), {email: '  ANA@PRUEBA ', pass: '1234'});
   ok('Login ignora mayúsculas y espacios', estado().session === 'ana@prueba');
-  await ir('#/registro'); await espera(60); await ir('#/cuenta'); $('[data-act=logout]').click(); await espera(100);
+  await ir('#/cuenta'); $('[data-act=logout]').click(); await espera(100);
   await ir('#/registro');
-  await enviar($('#fRegistro'), {email: 'ana@prueba', pass: '9999', terms: true});
-  ok('No permite registrar un correo repetido', txt().includes('Ya existe una cuenta'));
-  await ir('#/login'); await enviar($('#fLogin'), {email: 'ana@prueba', pass: '1234'});
+  await enviar($('#fRegistro'), {...reg, email: 'ana@prueba'});
+  ok('No permite registrar un correo repetido y ofrece recuperar la clave', txt().includes('Ya existe una cuenta') && !!$('#fRegistro a[href^="#/recuperar"]'));
+  await ir('#/recuperar');
+  await enviar($('#fRecuperar'), {email: 'ana@prueba'});
+  const correoRec = estado().correos[0];
+  ok('Recuperar la contraseña envía un correo con instrucciones', correoRec.asunto.includes('Recupera') && correoRec.enlace.href.includes('r=1'));
+  await ir(correoRec.enlace.href);
+  await enviar($('#fActivar'), {temp: estado().users[0].temp, pass: '5678', pass2: '5678'});
+  ok('La contraseña nueva queda guardada y se inicia sesión', estado().session === 'ana@prueba' && estado().users[0].pass === '5678');
+  await ir('#/correos');
+  ok('La bandeja de correos simulados muestra los correos enviados', $$('.mail').length >= 2 && txt().includes('Activa tu cuenta'));
 
   /* 10. Checkout: retiro en tienda, validaciones y pago */
   await ir('#/checkout');
@@ -160,8 +193,11 @@
   ok('Domicilio exige dirección', $('#errDatos').textContent.includes('dirección'));
   await enviar($('#fDatos'), {nombre: 'Ana Pérez', tel: '+56 9 8765 4321', dir: 'Irarrázaval 2000', comuna: 'Ñuñoa'});
   ok('Datos correctos pasan al paso de pago', !!$('[data-act=pagar]'));
+  ok('Antes de pagar muestra dirección, fecha estimada y forma de pago', txt().includes('Irarrázaval 2000') && txt().includes('Fecha estimada de entrega') && txt().includes('Forma de pago'));
   const nPed = estado().orders.length;
   $('[data-act=pagar]').click(); await espera(150);
+  ok('Pagar abre la pasarela y el sitio no pide datos de tarjeta', !!$('[data-act=pagoOk]') && !$('#app input[autocomplete^="cc-"], #app input[name*=tarjeta]'));
+  $('[data-act=pagoOk]').click(); await espera(150);
   ok('Pago muestra confirmación con productos', txt().includes('Gracias por tu compra') && $$('.line').length >= 2);
   ok('Se crea exactamente un pedido y se vacía el carrito', estado().orders.length === nPed + 1 && estado().cart.length === 0);
   pagar(); await espera(80);
@@ -237,7 +273,7 @@
   await ir('#/checkout');
   const totalEsperado = totales(false).total;
   await enviar($('#fDatos'), {nombre: 'Ana Pérez', tel: '+56 9 8765 4321', dir: 'Irarrázaval 2000', comuna: 'Ñuñoa'});
-  $('[data-act=pagar]').click(); await espera(150);
+  await pagarYAprobar();
   ok('El pedido guarda el total con cupón', S.orders[0].total === totalEsperado && S.orders[0].cupon === 'ENVIOGRATIS');
   ok('El cupón se usa una sola vez', !S.cupon);
 
@@ -329,22 +365,23 @@
   ok('No se puede agregar más de lo que hay', addCart(2, 'M', 1) === 0 && enCarroDe(2, 'M') === 3);
   await ir('#/checkout');
   await enviar($('#fDatos'), {nombre: 'Ana Pérez', tel: '+56 9 8765 4321', dir: 'Irarrázaval 2000', comuna: 'Ñuñoa'});
-  $('[data-act=pagar]').click(); await espera(150);
+  await pagarYAprobar();
   ok('Comprar descuenta el stock', prodById(2).stock.M === 0);
-  ok('El pedido nuevo queda "Recibido"', S.orders[0].estado === 'Recibido');
+  ok('El pedido pagado queda "Pagado"', S.orders[0].estado === 'Pagado');
   await ir('#/producto?id=2');
   ok('Talla vendida queda agotada en la ficha', [...$$('.size')].find(b => b.dataset.s === 'M').disabled);
   await ir('#/cuenta');
-  ok('La clienta ve el estado del pedido', txt().includes('Recibido'));
+  ok('La clienta ve el estado del pedido', txt().includes('Pagado'));
   await ir('#/admin'); $('[data-act=adTab][data-t=pedidos]').click(); await espera(80);
   const sel = $(`select[data-estado="${S.orders[0].id}"]`);
   sel.value = 'Enviado'; sel.dispatchEvent(new Event('change', {bubbles: true})); await espera(80);
   ok('El dueño cambia el estado del pedido', S.orders[0].estado === 'Enviado' && estado().orders[0].estado === 'Enviado');
+  ok('Al cambiar el estado, la clienta recibe un aviso por correo', S.correos[0].para === 'ana@prueba' && S.correos[0].asunto.includes('Enviado'));
   const sel2 = $(`select[data-estado="${S.orders[0].id}"]`);
   sel2.value = 'Cancelado'; sel2.dispatchEvent(new Event('change', {bubbles: true})); await espera(80);
   ok('Cancelar un pedido devuelve el stock', prodById(2).stock.M === 3);
   const sel3 = $(`select[data-estado="${S.orders[0].id}"]`);
-  sel3.value = 'Recibido'; sel3.dispatchEvent(new Event('change', {bubbles: true})); await espera(80);
+  sel3.value = 'Pagado'; sel3.dispatchEvent(new Event('change', {bubbles: true})); await espera(80);
   ok('Reactivar un pedido cancelado vuelve a descontar', prodById(2).stock.M === 0);
   /* Carrito con más unidades que el stock se ajusta solo */
   cambiarStock(2, 'M', 5); S.cart = [{id: 2, size: 'M', qty: 4}]; save();
@@ -373,7 +410,120 @@
   ok('Formulario de producto guarda el stock por talla', prodById(4).stock.S === 7);
   S.admin = false; S.cart = []; save();
 
-  /* 20. Prueba caótica: 400 acciones al azar */
+  /* 20. Criterios del Sprint 1: pago rechazado, boleta, despacho por comuna, ofertas, despachos, bodega, reportes y roles */
+  const hoy = fechaLocal(new Date()), ayerD = new Date(); ayerD.setDate(ayerD.getDate() - 1); const ayer = fechaLocal(ayerD);
+  S.admin = false; S.cart = []; S.cupon = ''; S.session = 'ana@prueba'; save();
+  cambiarStock(2, 'S', 6); addCart(2, 'S', 1);
+  await ir('#/checkout');
+  await enviar($('#fDatos'), {nombre: 'Ana Pérez', tel: '+56 9 8765 4321', dir: 'Av. Alemania 0450', comuna: 'Temuco'});
+  ok('El despacho a regiones cuesta más que en Santiago', totales(false).envio === COSTO_REGIONES && COSTO_REGIONES > COSTO_ENVIO);
+  const stockS = stockDe(prodById(2), 'S');
+  $('[data-act=pagar]').click(); await espera(150);
+  $('[data-act=pagoNo]').click(); await espera(150);
+  const rech = S.orders[0];
+  ok('Pago rechazado deja el pedido "Pendiente de pago" y muestra el motivo', rech.estado === 'Pendiente de pago' && txt().includes('rechazó') && !!$('[data-act=reintentar]'));
+  ok('Pago rechazado no descuenta stock', stockDe(prodById(2), 'S') === stockS);
+  await ir('#/cuenta');
+  ok('Mis pedidos ofrece reintentar el pago pendiente', !!$(`[data-act=reintentar][data-o="${rech.id}"]`));
+  $(`[data-act=reintentar][data-o="${rech.id}"]`).click(); await espera(200);
+  ok('Reintentar abre otra vez la pasarela de pago', location.hash === '#/checkout' && !!$('[data-act=pagoOk]'));
+  $('[data-act=pagoOk]').click(); await espera(150);
+  ok('Al aprobar, el pedido queda "Pagado" y el stock se descuenta una sola vez', S.orders[0].estado === 'Pagado' && stockDe(prodById(2), 'S') === stockS - 1);
+  ok('Se emite la boleta electrónica', !!S.orders[0].boleta && txt().includes('boleta electrónica N°'));
+  ok('La boleta llega por correo a la clienta', S.correos.some(c => c.para === 'ana@prueba' && c.asunto.includes('boleta') && c.enlace.href.includes(rech.id)));
+  ok('El dueño recibe una alerta por correo de la venta', S.correos.some(c => c.para === DUENO.email && c.asunto.includes('Nueva venta') && c.asunto.includes(rech.id)));
+  await ir('#/boleta?id=' + rech.id);
+  ok('La boleta muestra folio, detalle e IVA', txt().includes('BOLETA ELECTRÓNICA') && txt().includes('IVA') && txt().includes(prodById(2).name));
+  await ir('#/cuenta');
+  ok('Al abrir un pedido se ve la fecha probable de envío', $$('.ord-d').some(d => d.textContent.includes(rech.id) && d.querySelector('.ord-items').textContent.includes('Fecha probable de envío')));
+  S.session = null; save(); await ir('#/boleta?id=' + rech.id);
+  ok('Sin sesión no se puede ver una boleta', !txt().includes('BOLETA ELECTRÓNICA'));
+  S.session = 'ana@prueba'; save();
+
+  /* Ofertas con fecha de término */
+  const ofe = PRODUCTS.find(p => p.old && !p.oculto);
+  ofe.hasta = ayer;
+  ok('Una oferta vencida no aparece en Ofertas', !filtrar(new URLSearchParams('oferta=1')).some(p => p.id === ofe.id));
+  ok('Una oferta vencida vuelve al precio normal', precio(ofe) === ofe.old && disc(ofe) === 0);
+  ofe.hasta = hoy;
+  ok('Una oferta vigente hasta hoy se mantiene', precio(ofe) === ofe.price && filtrar(new URLSearchParams('oferta=1')).some(p => p.id === ofe.id));
+  const manana = new Date(); manana.setDate(manana.getDate() + 1); ofe.hasta = ''; ofe.desde = fechaLocal(manana);
+  ok('Una oferta que todavía no empieza no se muestra', disc(ofe) === 0 && precio(ofe) === ofe.old);
+  ofe.desde = '';
+  S.admin = true; AD = {tab: 'productos', edit: ofe.id, filtro: 'todos'}; await ir('#/inicio'); await ir('#/admin');
+  await enviar($('#fProducto'), {desde: hoy, hasta: ayer});
+  ok('Las fechas de la oferta deben estar en orden', $('#errProd').textContent.includes('fecha de inicio'));
+  await enviar($('#fProducto'), {desde: ayer, hasta: hoy, ubic: 'Pasillo Z, estante 9'});
+  ok('El dueño define la vigencia de la oferta y la ubicación en bodega', prodById(ofe.id).desde === ayer && prodById(ofe.id).hasta === hoy && prodById(ofe.id).ubic === 'Pasillo Z, estante 9' && disc(prodById(ofe.id)) > 0);
+
+  /* Despachos */
+  AD = {tab: 'despachos', edit: null, filtro: 'todos'}; await ir('#/inicio'); await ir('#/admin');
+  ok('Despachos lista el pedido pagado con dirección y productos', txt().includes(rech.id) && txt().includes('Av. Alemania 0450') && txt().includes('Temuco'));
+  $(`[data-act=despachar][data-o="${rech.id}"]`).click(); await espera(120);
+  ok('"Marcar despachado" cambia el estado a "Enviado"', S.orders.find(o => o.id === rech.id).estado === 'Enviado');
+  $(`[data-act=entregar][data-o="${rech.id}"]`).click(); await espera(120);
+  ok('"Marcar entregado" cambia el estado y avisa a la clienta por correo', S.orders.find(o => o.id === rech.id).estado === 'Entregado' && S.correos.some(c => c.para === 'ana@prueba' && c.asunto.includes('Entregado')));
+  S.orders.forEach(o => { if (['Pagado', 'En preparación', 'Enviado'].includes(o.estado)) o.estado = 'Entregado'; }); save();
+  await ir('#/inicio'); await ir('#/admin');
+  ok('Sin traslados, Despachos lo indica', txt().includes('No hay traslados para hoy'));
+
+  /* Bodega */
+  AD = {tab: 'inventario', edit: null, filtro: 'todos'}; await ir('#/inicio'); await ir('#/admin');
+  const s0 = stockDe(prodById(7), 'L');
+  await enviar($('#fEntrada'), {prod: '7', talla: 'L', cant: '5', fecha: hoy, costo: '4000'});
+  ok('Registrar una entrada de mercadería suma al stock', stockDe(prodById(7), 'L') === s0 + 5);
+  ok('La entrada queda registrada con fecha y responsable', S.movs[0].motivo === 'Entrada de mercadería' && S.movs[0].cambio === 5 && S.movs[0].fecha === hoy && S.movs[0].quien === 'Dueño' && txt().includes('Últimos movimientos'));
+  await enviar($('#fEntrada'), {prod: '51', talla: 'M', cant: '2', fecha: hoy});
+  ok('La entrada valida que la talla exista para ese producto', $('#errEntrada').textContent.includes('talla única'));
+  ok('El inventario muestra la ubicación en bodega', txt().includes('Ubicación:'));
+  sizesOf(prodById(8)).forEach(t => cambiarStock(8, t, 5));
+  cambiarStock(8, 'M', 1);
+  ok('Un producto que llega a stock crítico avisa al dueño por correo', S.correos.some(c => c.asunto.includes('Stock crítico') && c.asunto.includes(prodById(8).name)));
+  await ir('#/inicio'); await ir('#/admin');
+  ok('El inventario muestra la alerta de stock crítico', txt().includes('Alerta de stock crítico'));
+
+  /* Reportes */
+  AD = {tab: 'reportes', edit: null, filtro: 'todos'}; rango = {desde: '', hasta: ''}; await ir('#/inicio'); await ir('#/admin');
+  const vendidoHoy = S.orders.filter(o => esVenta(o) && o.fechaISO === hoy).reduce((a, o) => a + o.total, 0);
+  ok('Reportes muestra por defecto el resumen de hoy (ventas)', txt().includes('Resumen de hoy') && txt().includes(fmt(vendidoHoy)));
+  ok('El resumen incluye las compras con su costo', txt().includes(fmt(20000)));
+  await enviar($('#fRango'), {desde: '2020-01-01', hasta: '2020-01-31'});
+  ok('Elegir un rango de fechas cambia el resumen', txt().includes('Resumen del 01-01-2020 al 31-01-2020') && txt().includes('No hay ventas en este período'));
+  $('[data-act=exportar]').click(); await espera(50);
+  ok('El resumen se exporta a un archivo descargable', window.__descarga && window.__descarga.n.endsWith('.csv') && window.__descarga.t.includes('Total ventas'));
+  await enviar($('#fRango'), {desde: hoy, hasta: hoy});
+  ok('Al abrir el panel se envía el reporte diario programado', S.correos.some(c => c.asunto.includes('Reporte diario de ventas')));
+  await enviar($('#fReporte'), {tipo: 'Stock', frec: 'Semanal', para: 'nada'});
+  ok('Programar un reporte exige un correo válido', $('#errReporte').textContent.includes('correo'));
+  await enviar($('#fReporte'), {tipo: 'Stock', frec: 'Semanal', para: 'dueno@urbano.cl'});
+  ok('El dueño programa un reporte tipo y le llega por correo', S.reportes.some(x => x.tipo === 'Stock' && x.frec === 'Semanal' && x.ultimo === hoy) && S.correos.some(c => c.asunto.includes('Reporte semanal de stock')));
+  const nCorreos = S.correos.length;
+  $$('[data-act=repEnviar]')[0].click(); await espera(80);
+  ok('"Enviar ahora" manda el reporte por correo', S.correos.length === nCorreos + 1);
+
+  /* Roles: bodega y despacho ven solo lo suyo */
+  S.admin = false; save(); await ir('#/inicio'); await ir('#/admin');
+  await enviar($('#fAdminLogin'), {email: 'despacho@urbano.cl', pass: 'despacho123'});
+  ok('El despachador solo ve Despachos', $$('[data-act=adTab]').map(b => b.dataset.t).join() === 'despachos,ajustes');
+  $('[data-act=adTab][data-t=ajustes]').click(); await espera(60);
+  ok('Bodega y despacho no pueden restaurar la tienda', !$('[data-act=adRestaurar]'));
+  $('[data-act=adSalir]').click(); await espera(80); await ir('#/admin');
+  await enviar($('#fAdminLogin'), {email: 'bodega@urbano.cl', pass: 'bodega123'});
+  ok('El encargado de bodega solo ve Inventario', $$('[data-act=adTab]').map(b => b.dataset.t).join() === 'inventario,ajustes');
+  await enviar($('#fEntrada'), {prod: '7', talla: 'L', cant: '1', fecha: hoy});
+  ok('La entrada queda a nombre del encargado de bodega', S.movs[0].quien === 'Encargado de bodega');
+  S.admin = false; save();
+
+  /* Catálogo imprimible y redes sociales */
+  await ir('#/catalogo?q=vestido');
+  $('[data-act=descargarLista]').click(); await espera(50);
+  ok('Los resultados de búsqueda se pueden descargar', window.__descarga.n.endsWith('.txt') && window.__descarga.t.includes('Vestido'));
+  ok('Los resultados de búsqueda se pueden imprimir', !!$('[data-act=imprimir]'));
+  await ir('#/producto?id=1');
+  ok('La ficha permite compartir en X, Facebook, Instagram y YouTube', ['Compartir en X', 'Compartir en Facebook', 'Abrir Instagram', 'Abrir YouTube'].every(l => $(`.share a[aria-label="${l}"][target=_blank]`)));
+  S.cart = []; save();
+
+  /* 21. Prueba caótica: 400 acciones al azar */
   const antesErr = errores.length;
   const rnd = n => Math.floor(Math.random() * n);
   const rutas = ['#/inicio', '#/catalogo', '#/carrito', '#/favoritos', '#/checkout', '#/cuenta', '#/contacto', '#/ayuda?t=faq',
@@ -400,7 +550,7 @@
   ok('Prueba caótica: favoritos sin repetidos', new Set(S.fav).size === S.fav.length);
   cerrarFoto();
 
-  /* 21. Sin errores de JavaScript durante todas las pruebas */
+  /* 22. Sin errores de JavaScript durante todas las pruebas */
   ok('Sin errores de JavaScript', errores.length === 0, errores.join(' | '));
 
   /* Resumen */

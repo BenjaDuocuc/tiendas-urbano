@@ -425,6 +425,41 @@ label select{padding:12px 14px;border:1px solid var(--line);border-radius:12px;b
   .info-menu{flex-direction:column;overflow:visible}
   .info-menu a{border-radius:12px}
 }
+/* Correos simulados, pasarela de pago, boleta, despachos y reportes */
+.topbar a{color:inherit;text-decoration:underline}
+.mail{border-bottom:1px solid var(--line);padding:10px 0}
+.mail:last-child{border-bottom:0}
+.mail summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.mail summary::-webkit-details-marker{display:none}
+.mail .cuerpo{background:#f8f9fc;border-radius:10px;padding:12px;margin-top:8px;font-size:14px}
+.mail .cuerpo p{margin:0 0 8px}
+.punto{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--blue);margin-right:6px}
+.pasarela{max-width:460px;margin:20px auto;text-align:center}
+.pasarela .monto{font-size:30px;font-weight:800;color:var(--navy);margin:6px 0 14px}
+.boleta{max-width:640px;margin:0 auto;font-size:14px}
+.bol-top{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid var(--navy);padding-bottom:10px;margin-bottom:10px}
+.folio{border:2px solid #c0392b;color:#c0392b;font-weight:700;text-align:center;padding:8px 12px;border-radius:6px;align-self:flex-start}
+.desp{border-bottom:1px solid var(--line);padding:12px 0;display:grid;gap:6px;font-size:14px}
+.desp:last-child{border-bottom:0}
+.tabla{width:100%;border-collapse:collapse;font-size:14px}
+.tabla th,.tabla td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.tabla th{color:var(--muted);font-weight:600;font-size:13px}
+.tabla-wrap{overflow-x:auto}
+.fila-form{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.fila-form label{flex:1 1 140px;display:grid;gap:4px;font-size:13px;font-weight:600}
+.fila-form input,.fila-form select{padding:9px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-weight:400}
+.e-pend{background:#fee2e2 !important;color:#b91c1c !important}
+.share{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px;font-size:14px}
+.share a{width:36px;height:36px;border-radius:50%;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center}
+.share svg.i{width:18px;height:18px}
+.fld-err{color:var(--err);font-size:12px;font-weight:500}
+input[aria-invalid=true]{border-color:var(--err) !important}
+.ubic{font-size:12px;color:var(--muted)}
+@media print{
+  .topbar,header.main,.bottomnav,footer.foot,.totop,.skip,.no-print,.toast,.tabs{display:none !important}
+  body{background:#fff}
+  .card{box-shadow:none}
+}
 </style>
 </head>
 <body>
@@ -454,7 +489,9 @@ const SVG_PATHS = {
   mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   instagram:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8"/>',
   facebook:'<path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V9a1 1 0 0 1 1-1z"/>',
-  tiktok:'<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.5 2.6 2.3 4.3 5 4.6"/>'
+  tiktok:'<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.5 2.6 2.3 4.3 5 4.6"/>',
+  x:'<path d="M4 4l16 16M20 4L4 20"/>',
+  youtube:'<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.5l5 2.5-5 2.5z"/>'
 };
 const svg = (name, cls) => `<svg class="${cls || 'i'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG_PATHS[name]}</svg>`;
 
@@ -576,7 +613,7 @@ const DEFAULT_SLIDES = [
   {t1:'Nueva colección', t2:'Vestidos y blusas para brillar', cta:'Ver vestidos', href:'catalogo?tipo=Vestidos', img:'banners/2.jpg'},
   {t1:'Ofertas de temporada', t2:'Hasta 35% de descuento', cta:'Ver ofertas', href:'catalogo?oferta=1', img:'banners/3.jpg'}
 ];
-const METODOS = {tarjeta:'Tarjeta de Crédito o Débito', transferencia:'Transferencia Bancaria', webpay:'Webpay / Onepay', tienda:'Pago en Tienda'};
+const METODOS = {webpay:'Webpay Plus (crédito, débito o prepago)', tarjeta:'Tarjeta de Crédito o Débito', transferencia:'Transferencia Bancaria', tienda:'Pago en Tienda'};
 
 /* ===================== ESTADO (localStorage) ===================== */
 const KEY = 'tiendasUrbano.prototipo.v1';
@@ -589,13 +626,25 @@ function save(){
   catch(e){ return false; }
 }
 S.admin ??= false;
+/* Datos que se agregaron después: correos simulados, movimientos de bodega, reportes y alertas */
+function completarEstado(){
+  S.correos ||= []; S.movs ||= [];
+  S.reportes ||= [{tipo: 'Ventas', frec: 'Diario', para: 'dueno@urbano.cl', ultimo: ''}];
+  S.alertas ||= {venta: true, stock: true};
+  /* Datos antiguos: el estado "Recibido" ahora se llama "Pagado" */
+  S.orders.forEach(o => { if (!o.estado || o.estado === 'Recibido') o.estado = 'Pagado'; });
+  S.users.forEach(u => { if (!u.estado) u.estado = 'activa'; });
+}
+completarEstado();
 /* Productos y banners: si el dueño los cambió, se usan esos; si no, los originales */
 let PRODUCTS = S.prods || JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
 let SLIDES = S.slides || JSON.parse(JSON.stringify(DEFAULT_SLIDES));
 const slideSrc = s => s.img.startsWith('data:') ? s.img : 'img/' + s.img;
 
 /* Estado de la interfaz (no persistente) */
-let slide = 0, cStep = 2, datos = {}, pagoSel = 'tarjeta', prevPath = null, loginErr = '', regErr = '';
+let slide = 0, cStep = 2, datos = {}, pagoSel = 'webpay', prevPath = null, loginErr = '', regErr = '';
+let regErrs = {}, regVals = {}, regListo = '', actErr = '', recListo = '';   /* registro, activación y recuperación */
+let pagoId = '', mantenerPaso = false;                 /* pedido que se está pagando en la pasarela */
 let pId = 0, pSize = '', pQty = 1, pAdded = false;   /* ficha de producto */
 let retiro = false;                                   /* checkout: retiro en tienda */
 let prevKey = '';                                     /* para saber si cambió de página */
@@ -604,8 +653,17 @@ let prevKey = '';                                     /* para saber si cambió d
 const fmt = n => '$' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const prodById = id => PRODUCTS.find(p => p.id === id);
-const disc = p => p.old ? Math.round((1 - p.price / p.old) * 100) : 0;
-const cartTotal = () => S.cart.reduce((a, i) => a + prodById(i.id).price * i.qty, 0);
+/* Fecha de hoy como "2026-12-10" (sirve para comparar fechas) y para mostrar como "10-12-2026" */
+const hoyISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const fechaCL = iso => iso ? String(iso).split('-').reverse().join('-') : '';
+const fechaOk = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || '');
+/* Ofertas: están vigentes si hay precio anterior y hoy está dentro de sus fechas (si las tiene).
+   Fuera de esas fechas el producto se vende a su precio normal (el precio anterior). */
+const ofertaVigente = p => !!p.old && (!p.desde || hoyISO() >= p.desde) && (!p.hasta || hoyISO() <= p.hasta);
+const precio = p => ofertaVigente(p) ? p.price : (p.old || p.price);
+const antes = p => ofertaVigente(p) ? p.old : 0;
+const disc = p => ofertaVigente(p) ? Math.round((1 - p.price / p.old) * 100) : 0;
+const cartTotal = () => S.cart.reduce((a, i) => a + precio(prodById(i.id)) * i.qty, 0);
 const cartCount = () => S.cart.reduce((a, i) => a + i.qty, 0);
 /* Prototipo: basta con un correo con @ (puede ser falso) */
 const emailOk = e => /^[^\s@]+@[^\s@]+$/.test(e);
@@ -616,7 +674,24 @@ const enc = s => encodeURIComponent(s);
 const sizesOf = p => p.tipo === 'Accesorios' ? ['Única'] : SIZES;
 const POCO = 3;      /* desde cuántas unidades se considera "poco stock" */
 const MAXQ = 10;     /* máximo de unidades por producto y talla en un mismo carrito */
-const ENVIO_GRATIS = 30000, COSTO_ENVIO = 3990;
+const ENVIO_GRATIS = 30000, COSTO_ENVIO = 3990, COSTO_REGIONES = 5990;
+/* Comunas de la Región Metropolitana: despacho más barato y más rápido que a regiones */
+const COMUNAS_RM = ['santiago','providencia','las condes','nunoa','la reina','vitacura','lo barnechea','macul','penalolen','la florida',
+  'puente alto','san miguel','san joaquin','la cisterna','la granja','la pintana','el bosque','san ramon','lo espejo','pedro aguirre cerda',
+  'estacion central','maipu','cerrillos','pudahuel','quinta normal','lo prado','cerro navia','renca','quilicura','conchali','huechuraba',
+  'independencia','recoleta','san bernardo','buin','colina','lampa','padre hurtado','penaflor','talagante','melipilla','pirque',
+  'san jose de maipo','calera de tango','paine','isla de maipo','el monte','tiltil','curacavi','maria pinto','alhue','san pedro'];
+/* Costo y plazo del despacho según la comuna (sin comuna se usa la tarifa de Santiago) */
+const zonaDe = comuna => !comuna || COMUNAS_RM.includes(norm(comuna))
+  ? {costo: COSTO_ENVIO, dias: 3, txt: 'Región Metropolitana'}
+  : {costo: COSTO_REGIONES, dias: 6, txt: 'regiones'};
+/* Suma días hábiles (lunes a viernes) a la fecha de hoy */
+function sumarHabiles(n){
+  const d = new Date();
+  while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; }
+  return d;
+}
+const fechaEstimada = (comuna, retiro) => sumarHabiles(retiro ? 1 : zonaDe(comuna).dias).toLocaleDateString('es-CL', {weekday: 'long', day: 'numeric', month: 'long'});
 /* Stock inicial de ejemplo, para que el prototipo tenga tallas agotadas y con pocas unidades */
 function stockInicial(p){
   const st = {};
@@ -670,7 +745,7 @@ const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '
 const pic = p => p.img
   ? `<img src="${p.img}" alt="${esc(p.name)}" loading="lazy" onerror="this.remove()">`
   : `<span class="nofoto">Foto pendiente</span>`;
-const envioDe = (total, retiro) => (retiro || total >= ENVIO_GRATIS) ? 0 : COSTO_ENVIO;
+const envioDe = (total, retiro, comuna) => (retiro || total >= ENVIO_GRATIS) ? 0 : zonaDe(comuna).costo;
 /* Cupones de descuento de ejemplo */
 const CUPONES = {
   URBANO10: {pct: 10, txt: '10% de descuento'},
@@ -683,13 +758,13 @@ function totales(retiro){
   const c = CUPONES[S.cupon];
   const valido = !!c && (!c.min || sub >= c.min);
   const desc = valido && c.pct ? Math.round(sub * c.pct / 100) : 0;
-  const envio = valido && c.envioGratis ? 0 : envioDe(sub - desc, retiro);
+  const envio = valido && c.envioGratis ? 0 : envioDe(sub - desc, retiro, datos.comuna);
   return {sub, desc, envio, total: sub - desc + envio, valido, falta: c && c.min && !valido ? c.min - sub : 0};
 }
 function lineasTotales(t, retiro){
   return `<div class="line"><span>Subtotal</span><span>${fmt(t.sub)}</span></div>
     ${t.desc ? `<div class="line desc"><span>Cupón ${esc(S.cupon)}</span><span>−${fmt(t.desc)}</span></div>` : ''}
-    <div class="line"><span>${retiro ? 'Retiro en tienda' : 'Envío a domicilio'}</span><span>${t.envio ? fmt(t.envio) : 'Gratis'}</span></div>
+    <div class="line"><span>${retiro ? 'Retiro en tienda' : 'Envío a domicilio' + (datos.comuna ? ' · ' + esc(datos.comuna) : '')}</span><span>${t.envio ? fmt(t.envio) : 'Gratis'}</span></div>
     <div class="line total"><span>Total</span><span>${fmt(t.total)}</span></div>`;
 }
 function cuponBox(t){
@@ -727,10 +802,10 @@ function filtrar(qs){
     (!palabras.length || palabras.every(w => norm(p.name + ' ' + p.tipo + ' ' + p.color + ' ' + p.marca).includes(w))) &&
     (!oferta || disc(p) > 0) &&
     (!talla || sizeOk(p, talla)) &&
-    (!max || p.price <= max) &&
+    (!max || precio(p) <= max) &&
     (!color || p.color === color));
-  if (orden === 'precio-asc') list.sort((a, b) => a.price - b.price);
-  if (orden === 'precio-desc') list.sort((a, b) => b.price - a.price);
+  if (orden === 'precio-asc') list.sort((a, b) => precio(a) - precio(b));
+  if (orden === 'precio-desc') list.sort((a, b) => precio(b) - precio(a));
   if (orden === 'descuento') list.sort((a, b) => disc(b) - disc(a));
   /* Los agotados van al final (el orden entre ellos se mantiene) */
   list = list.filter(p => stockTotal(p) > 0).concat(list.filter(p => !stockTotal(p)));
@@ -749,7 +824,7 @@ function card(p){
     <div class="pinfo">
       <span class="brand">${esc(p.marca)}</span>
       <h4><a href="#/producto?id=${p.id}">${esc(p.name)}</a></h4>
-      <div class="prices"><b>${fmt(p.price)}</b>${p.old ? `<s>${fmt(p.old)}</s>` : ''}</div>
+      <div class="prices"><b>${fmt(precio(p))}</b>${antes(p) ? `<s>${fmt(antes(p))}</s>` : ''}</div>
       <a class="btn sm ${agotado ? 'ghost' : ''}" href="#/producto?id=${p.id}">${agotado ? 'Ver producto' : svg('cart') + ' Agregar'}</a>
     </div>
   </article>`;
@@ -762,8 +837,12 @@ const NAV = [
   ['carrito','cart','Carrito','carrito']
 ];
 /* Ícono del menú con su contador (carrito y favoritos) */
+/* Usuaria con sesión iniciada y su primer nombre (para mostrarlo en el menú) */
+const usuario = () => S.users.find(u => u.email === S.session) || null;
+const primerNombre = n => String(n || '').trim().split(/\s+/)[0] || '';
 function navItem(path, [key, icon, label, href]){
   const dest = href || (S.session ? 'cuenta' : 'login');
+  if (key === 'cuenta' && S.session && usuario() && usuario().nombre) label = primerNombre(usuario().nombre);
   const on = path === key || (key === 'cuenta' && path === 'login');
   const n = key === 'carrito' ? cartCount() : key === 'favoritos' ? S.fav.filter(prodById).length : 0;
   const badge = n ? `<span class="badge ${key === 'favoritos' ? 'soft' : ''}">${n > 99 ? '99+' : n}</span>` : '';
@@ -772,7 +851,7 @@ function navItem(path, [key, icon, label, href]){
 function header(path, qs){
   return `
   <button class="skip" data-act="saltar">Saltar al contenido</button>
-  <div class="topbar">${svg('truck', 'i')} <span>MODO PROTOTIPO: pagos y correos simulados</span> <span class="tb-x">&nbsp;|&nbsp; Envíos a todo Chile &nbsp;|&nbsp; Compra segura</span></div>
+  <div class="topbar">${svg('truck', 'i')} <span>MODO PROTOTIPO: pagos y <a href="#/correos">correos simulados${correosNuevos() ? ` (${correosNuevos()})` : ''}</a></span> <span class="tb-x">&nbsp;|&nbsp; Envíos a todo Chile &nbsp;|&nbsp; Compra segura</span></div>
   <header class="main"><div class="wrap hdr">
     <a href="#/inicio" class="logo" aria-label="Tiendas Urbano, ir al inicio">${svg('bag')}<span class="txt">Tiendas<br><b>Urbano</b></span></a>
     <form class="search" id="fSearch" role="search">
@@ -797,7 +876,7 @@ function sugerir(input){
   const prods = visibles().filter(p => palabras.every(w => norm(p.name + ' ' + p.tipo + ' ' + p.color).includes(w))).slice(0, 5);
   const cats = CATS.filter(c => norm(c.t).includes(q)).slice(0, 2);
   box.innerHTML = cats.map(c => `<a role="option" href="#/catalogo?tipo=${enc(c.t)}">${svg('grid')}<span>Categoría: <b>${esc(c.t)}</b></span></a>`).join('')
-    + prods.map(p => `<a role="option" href="#/producto?id=${p.id}"><span class="sthumb" style="background:${p.bg}">${pic(p)}</span><span>${esc(p.name)}<small>${fmt(p.price)}</small></span></a>`).join('')
+    + prods.map(p => `<a role="option" href="#/producto?id=${p.id}"><span class="sthumb" style="background:${p.bg}">${pic(p)}</span><span>${esc(p.name)}<small>${fmt(precio(p))}</small></span></a>`).join('')
     + (prods.length || cats.length ? `<a role="option" class="todos" href="#/catalogo?q=${enc(input.value.trim())}">Ver todos los resultados para “${esc(input.value.trim())}” →</a>`
        : `<p class="muted" style="margin:10px 12px">Sin coincidencias. Prueba con "vestido", "jeans" o "bolso".</p>`);
   box.hidden = false;
@@ -808,7 +887,7 @@ const footer = `<footer class="foot">
     <div><h4>Ayuda</h4>
       <a href="#/ayuda?t=faq">Preguntas frecuentes</a><a href="#/ayuda?t=envios">Envíos y despachos</a><a href="#/ayuda?t=cambios">Cambios y devoluciones</a><a href="#/ayuda?t=tallas">Guía de tallas</a><a href="#/contacto">Contacto</a></div>
     <div><h4>Mi cuenta</h4>
-      <a href="#/login">Ingresar</a><a href="#/cuenta">Mis pedidos</a><a href="#/favoritos">Favoritos</a><a href="#/carrito">Carrito</a></div>
+      <a href="#/login">Ingresar</a><a href="#/cuenta">Mis pedidos</a><a href="#/favoritos">Favoritos</a><a href="#/carrito">Carrito</a><a href="#/correos">Correos simulados</a></div>
     <div><h4>Tiendas Urbano</h4>
       <a href="#/ayuda?t=nosotros">Sobre nosotros</a><a href="#/ayuda?t=terminos">Términos y condiciones</a><a href="#/ayuda?t=privacidad">Política de privacidad</a>
       <a href="#/admin">Panel del dueño</a></div>
@@ -930,7 +1009,8 @@ function homePage(){
       <div class="social">
         <button type="button" data-act="social" data-red="Instagram" aria-label="Instagram">${svg('instagram')}</button>
         <button type="button" data-act="social" data-red="Facebook" aria-label="Facebook">${svg('facebook')}</button>
-        <button type="button" data-act="social" data-red="TikTok" aria-label="TikTok">${svg('tiktok')}</button>
+        <button type="button" data-act="social" data-red="X" aria-label="X (Twitter)">${svg('x')}</button>
+        <button type="button" data-act="social" data-red="YouTube" aria-label="YouTube">${svg('youtube')}</button>
       </div>
     </aside>
   </div>`;
@@ -951,7 +1031,7 @@ function catalogPage(qs){
     ...CATS.map(c => `<a class="chip ${tipo === c.t ? 'on' : ''}" href="${url({tipo: c.t, oferta:''})}">${c.t}</a>`),
     `<a class="chip ${oferta ? 'on' : ''}" href="${url({oferta: '1', tipo:''})}">Ofertas</a>`
   ].join('');
-  const filtros = `<form class="filtros" id="fFiltros">
+  const filtros = `<form class="filtros no-print" id="fFiltros">
     <input type="hidden" name="tipo" value="${esc(tipo)}">
     <input type="hidden" name="oferta" value="${esc(oferta)}">
     <input type="hidden" name="q" value="${esc(q)}">
@@ -968,9 +1048,12 @@ function catalogPage(qs){
     <h2>${esc(titulo)}</h2>
     <div class="toolbar">
       <p class="muted" style="margin:0">${list.length} ${list.length === 1 ? 'producto' : 'productos'}</p>
-      ${talla || max || color || orden || q ? `<a class="linkbtn" href="${url({talla:'', max:'', color:'', orden:'', q:''})}">Limpiar filtros ×</a>` : ''}
+      <span class="no-print" style="display:flex;gap:14px;flex-wrap:wrap">
+        ${talla || max || color || orden || q ? `<a class="linkbtn" href="${url({talla:'', max:'', color:'', orden:'', q:''})}">Limpiar filtros ×</a>` : ''}
+        ${list.length ? '<button class="linkbtn" data-act="imprimir">Imprimir resultados</button><button class="linkbtn" data-act="descargarLista">Descargar lista</button>' : ''}
+      </span>
     </div>
-    <div class="chips">${chips}</div>
+    <div class="chips no-print">${chips}</div>
     ${filtros}
     ${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : sinResultados}`;
 }
@@ -1001,8 +1084,8 @@ function productoPage(qs){
         <span class="brand">${esc(p.marca)}</span>
         <h1>${esc(p.name)}</h1>
         <div class="muted">Color: ${esc(p.color)}</div>
-        <div class="price-big">${fmt(p.price)}${p.old ? `<s>${fmt(p.old)}</s>` : ''}</div>
-        <div class="muted">${d ? `Ahorras ${fmt(p.old - p.price)} · ` : ''}Impuestos incluidos</div>
+        <div class="price-big">${fmt(precio(p))}${antes(p) ? `<s>${fmt(antes(p))}</s>` : ''}</div>
+        <div class="muted">${d ? `Ahorras ${fmt(antes(p) - precio(p))} · ` : ''}${d && p.hasta ? `Oferta válida hasta el ${fechaCL(p.hasta)} · ` : ''}Impuestos incluidos</div>
         ${aviso}
         <h4 style="margin:18px 0 6px">${unica ? 'Talla única' : 'Talla' + (pSize ? ': ' + pSize : '')}</h4>
         ${unica ? '' : `<div class="sizes">${sizes}</div>
@@ -1023,6 +1106,7 @@ function productoPage(qs){
           <div>${svg('refresh')} Cambios y devoluciones en 30 días</div>
           <div>${svg('shield')} Compra segura y pagos protegidos</div>
         </div>
+        ${compartir(p)}
         <div class="details">
           <details open><summary>Descripción</summary><p>${DESC[p.tipo] || 'Prenda de la colección Tiendas Urbano.'}</p></details>
           <details><summary>Detalles y cuidado</summary><p>Color: ${esc(p.color)}<br>Marca: ${esc(p.marca)}<br>${unica ? 'Limpiar con un paño suave y seco.' : 'Lavar a máquina en agua fría, no usar secadora.'}<br>Consulta la etiqueta para ver la composición.</p></details>
@@ -1043,7 +1127,7 @@ function favPage(){
       <div class="grow">
         <span class="brand">${esc(p.marca)}</span>
         <b>${esc(p.name)}</b>
-        <div class="prices"><b>${fmt(p.price)}</b>${p.old ? `<s>${fmt(p.old)}</s>` : ''}</div>
+        <div class="prices"><b>${fmt(precio(p))}</b>${antes(p) ? `<s>${fmt(antes(p))}</s>` : ''}</div>
         <a class="btn sm" href="#/producto?id=${p.id}" style="margin-top:8px;width:auto">${svg('cart')} ${sizesOf(p).length === 1 ? 'Ver producto' : 'Elegir talla'}</a>
       </div>
       <button class="trash" data-act="fav" data-id="${p.id}" aria-label="Quitar ${esc(p.name)} de favoritos">${svg('trash')}</button>
@@ -1064,7 +1148,7 @@ function cartPage(){
         <span class="brand">${esc(p.marca)}</span>
         <b>${esc(p.name)}</b>
         <div class="muted">Talla ${esc(i.size)} · ${esc(p.color)}</div>
-        <div class="prices"><b>${fmt(p.price * i.qty)}</b>${i.qty > 1 ? ` <span class="muted">(${fmt(p.price)} c/u)</span>` : ''}</div>
+        <div class="prices"><b>${fmt(precio(p) * i.qty)}</b>${i.qty > 1 ? ` <span class="muted">(${fmt(precio(p))} c/u)</span>` : ''}</div>
         <div class="qty-sm">
           <button data-act="qty" data-id="${i.id}" data-size="${esc(i.size)}" data-d="-1" aria-label="Quitar una unidad">−</button><span aria-live="polite">${i.qty}</span><button data-act="qty" data-id="${i.id}" data-size="${esc(i.size)}" data-d="1" aria-label="Agregar una unidad" ${i.qty >= Math.min(MAXQ, stockDe(p, i.size)) ? 'disabled' : ''}>+</button>
         </div>
@@ -1094,6 +1178,8 @@ function cartPage(){
 }
 function checkoutPage(){
   if (cStep === 4) return confirmacion();
+  if (cStep === 'pasarela') return pasarela();
+  if (cStep === 'rechazo') return pagoRechazado();
   if (!S.cart.length) return `<h2>Checkout</h2><div class="empty"><p>Tu carrito está vacío.</p><a class="btn" href="#/catalogo">Ir a comprar</a></div>`;
   const pasos = ['Carrito', 'Datos', 'Pago', 'Confirmación'];
   const indicador = `<div class="steps">${pasos.map((s, i) => {
@@ -1103,7 +1189,7 @@ function checkoutPage(){
   const t = totales(retiro);
   const resumen = `<div class="card" style="margin-top:14px">
       <h4>Resumen de tu compra</h4>
-      ${S.cart.map(i => `<div class="line"><span>${esc(prodById(i.id).name)} · ${esc(i.size)} × ${i.qty}</span><span>${fmt(prodById(i.id).price * i.qty)}</span></div>`).join('')}
+      ${S.cart.map(i => `<div class="line"><span>${esc(prodById(i.id).name)} · ${esc(i.size)} × ${i.qty}</span><span>${fmt(precio(prodById(i.id)) * i.qty)}</span></div>`).join('')}
       ${lineasTotales(t, retiro)}
       ${S.cupon ? '' : '<p class="muted" style="margin:6px 0 0">¿Tienes un cupón? Aplícalo en el <a class="linkbtn" href="#/carrito">carrito</a>.</p>'}
     </div>`;
@@ -1111,15 +1197,16 @@ function checkoutPage(){
     return `${indicador}<div class="narrow">
       <form class="card form" id="fDatos" novalidate>
         <h3>¿Cómo quieres recibir tu compra?</h3>
-        <label class="radio"><input type="radio" name="entrega" value="domicilio" ${retiro ? '' : 'checked'}> Despacho a domicilio <span class="muted" style="margin-left:auto">${totales(false).envio ? fmt(COSTO_ENVIO) : 'Gratis'}</span></label>
+        <label class="radio"><input type="radio" name="entrega" value="domicilio" ${retiro ? '' : 'checked'}> Despacho a domicilio <span class="muted" style="margin-left:auto">${totales(false).envio ? fmt(zonaDe(datos.comuna).costo) : 'Gratis'}</span></label>
         <label class="radio"><input type="radio" name="entrega" value="retiro" ${retiro ? 'checked' : ''}> Retiro en tienda <span class="muted" style="margin-left:auto">Gratis</span></label>
         <h3 style="margin-top:8px">Tus datos</h3>
         <p class="muted" style="margin:0">Para la prueba, los datos ya vienen completos. Puedes cambiarlos.</p>
-        <label>Nombre completo<input name="nombre" autocomplete="name" value="${esc(datos.nombre ?? 'Cliente de Prueba')}"></label>
-        <label>Teléfono<input name="tel" type="tel" autocomplete="tel" placeholder="+56 9 1234 5678" value="${esc(datos.tel ?? '+56 9 1234 5678')}"></label>
+        <label>Nombre completo<input name="nombre" autocomplete="name" value="${esc(datos.nombre ?? ((usuario() && usuario().nombre) || 'Cliente de Prueba'))}"></label>
+        <label>Teléfono<input name="tel" type="tel" autocomplete="tel" placeholder="+56 9 1234 5678" value="${esc(datos.tel ?? ((usuario() && usuario().tel) || '+56 9 1234 5678'))}"></label>
         ${retiro ? `<div class="card" style="background:var(--pink);box-shadow:none"><b>Tienda Urbano Providencia</b><br><span class="muted">Av. Providencia 1234, Providencia · Lunes a sábado de 10:00 a 20:00. Te avisaremos cuando tu pedido esté listo (simulado).</span></div>`
         : `<label>Dirección<input name="dir" autocomplete="street-address" value="${esc(datos.dir ?? 'Av. Providencia 1234')}"></label>
-        <label>Comuna<input name="comuna" value="${esc(datos.comuna ?? 'Providencia')}"></label>`}
+        <label>Comuna<input name="comuna" value="${esc(datos.comuna ?? 'Providencia')}"></label>
+        <p class="muted" style="margin:0">Despacho a ${zonaDe(datos.comuna ?? 'Providencia').txt}: ${totales(false).envio ? fmt(zonaDe(datos.comuna ?? 'Providencia').costo) : 'gratis'} · llega aproximadamente el <b>${fechaEstimada(datos.comuna ?? 'Providencia', false)}</b>.</p>`}
         <p class="err" id="errDatos" role="alert"></p>
         <div class="btnrow">
           <button type="button" class="btn ghost" data-act="volverCarrito">← Volver</button>
@@ -1141,23 +1228,31 @@ function checkoutPage(){
         <button class="btn" data-act="pagar">${svg('lock')} Continuar con el pago →</button>
       </div>
     </div>
+    <div class="card" style="margin-top:14px">
+      <h4>Entrega y pago</h4>
+      <div class="line"><span>${retiro ? 'Retiro en tienda' : 'Dirección'}</span><span>${retiro ? 'Av. Providencia 1234' : esc((datos.dir || '') + ', ' + (datos.comuna || ''))}</span></div>
+      <div class="line"><span>${retiro ? 'Listo para retiro' : 'Fecha estimada de entrega'}</span><span>${fechaEstimada(datos.comuna, retiro)}</span></div>
+      <div class="line"><span>Forma de pago</span><span>${esc(METODOS[pagoSel] || '')}</span></div>
+    </div>
     ${resumen}
   </div>`;
 }
 function confirmacion(){
-  const o = S.orders[0];
+  const o = S.orders.find(x => x.id === pagoId) || S.orders[0];
   if (!o) { cStep = 2; return checkoutPage(); }
   return `<div class="card narrow" style="text-align:center;margin-top:20px">
     <div class="okicon">${svg('check', 'i')}</div>
     <h2>¡Gracias por tu compra!</h2>
-    <p>Tu pedido <b>${esc(o.id)}</b> fue registrado.</p>
+    <p>Pago aprobado. Tu pedido <b>${esc(o.id)}</b> quedó <b>${esc(o.estado)}</b>${o.boleta ? ` y se emitió la boleta electrónica N° ${o.boleta.folio}` : ''}.</p>
     <div style="text-align:left;margin:14px 0">${(o.items || []).map(it => `<div class="line"><span>${esc(it.nombre)} · ${esc(it.talla)} × ${it.qty}</span><span>${it.precio ? fmt(it.precio * it.qty) : ''}</span></div>`).join('')}
       ${o.descuento ? `<div class="line desc"><span>Cupón ${esc(o.cupon)}</span><span>−${fmt(o.descuento)}</span></div>` : ''}
       <div class="line"><span>${o.retiro ? 'Retiro en tienda' : 'Envío'}</span><span>${o.envio ? fmt(o.envio) : 'Gratis'}</span></div>
       <div class="line total"><span>Total pagado</span><span>${fmt(o.total)}</span></div></div>
     <p class="muted">Pago: ${esc(METODOS[o.metodo] || '')} · ${o.retiro ? 'Retiro en tienda Providencia' : 'Despacho a ' + esc((o.datos && o.datos.comuna) || 'tu dirección')}</p>
-    <p class="muted">Enviaremos la confirmación a ${esc(o.email)} (simulado).</p>
+    <p class="muted">${o.retiro ? 'Listo para retiro' : 'Fecha estimada de entrega'}: <b>${esc(o.entrega || '')}</b></p>
+    <p class="muted">Te enviamos la confirmación y la boleta a ${esc(o.email)} (<a class="linkbtn" href="#/correos?para=${enc(o.email)}">ver correos simulados</a>).</p>
     <div class="btnrow" style="justify-content:center">
+      ${o.boleta ? `<a class="btn ghost" href="#/boleta?id=${enc(o.id)}">Ver boleta</a>` : ''}
       <a class="btn ghost" href="#/cuenta">Ver mis pedidos</a>
       <button class="btn" data-act="seguir">Seguir comprando</button>
     </div>
@@ -1181,43 +1276,289 @@ function loginPage(qs){
       <button class="btn full" type="submit">Iniciar sesión →</button>
     </form>
     <div class="links">
-      <button class="linkbtn" data-act="olvide">¿Olvidaste tu contraseña?</button>
+      <a class="linkbtn" href="#/recuperar">¿Olvidaste tu contraseña?</a>
+      <p class="muted" style="font-size:13px;margin:0">¿Te acabas de registrar? Primero activa tu cuenta con el correo que te enviamos (<a class="linkbtn" href="#/correos">ver correos simulados</a>).</p>
       <p>¿Nueva en Tiendas Urbano? <a class="linkbtn" href="${conNext('#/registro', qs)}">Crear cuenta</a></p>
     </div>
   </div>`;
 }
+/* Campo de formulario con su mensaje de error debajo */
+function campo(nombre, etiqueta, attrs, errs, vals){
+  const e = errs[nombre];
+  return `<label>${etiqueta}<input name="${nombre}" ${attrs} value="${esc(vals[nombre] || '')}" ${e ? 'aria-invalid="true"' : ''}>${e ? `<span class="fld-err">${esc(e)}</span>` : ''}</label>`;
+}
 function registerPage(qs){
+  if (regListo) return `<div class="auth">
+    <div class="okicon">${svg('mail', 'i')}</div>
+    <h2>Revisa tu correo</h2>
+    <p>Te enviamos un correo a <b>${esc(regListo)}</b> con un enlace y una <b>clave temporal</b> para activar tu cuenta.</p>
+    <p class="muted">Tu cuenta queda pendiente hasta que la actives. La clave vence en 24 horas.</p>
+    <a class="btn full" href="#/correos?para=${enc(regListo)}">Abrir mis correos (simulado)</a>
+  </div>`;
+  const existe = regErr === 'existe';
   return `<div class="auth">
     <div style="text-align:left"><a href="${conNext('#/login', qs)}" class="back" aria-label="Volver">${svg('back', 'i')}</a></div>
     <img class="avatar" src="img/auth.jpg" alt="" onerror="this.remove()">
     <h2>Registrarse</h2>
     <p class="muted" style="margin-top:0">Crea tu cuenta y disfruta de nuestras ofertas</p>
     <form class="form" id="fRegistro" novalidate>
-      <label>Email<input type="email" name="email" required autocomplete="email" placeholder="tu correo"></label>
-      <label>Contraseña<div class="pwd"><input type="password" name="pass" required minlength="4" autocomplete="new-password" placeholder="mínimo 4 caracteres"><button type="button" data-act="ver" aria-label="Mostrar contraseña">${svg('eye')}</button></div></label>
+      ${campo('nombre', 'Nombre y apellido', 'required autocomplete="name" placeholder="Ej: Camila Rojas"', regErrs, regVals)}
+      ${campo('rut', 'RUT', 'required placeholder="Ej: 12.345.678-5" maxlength="12"', regErrs, regVals)}
+      ${campo('email', 'Email', 'type="email" required autocomplete="email" placeholder="tu correo"', regErrs, regVals)}
+      ${campo('tel', 'Teléfono', 'type="tel" required autocomplete="tel" placeholder="+56 9 1234 5678"', regErrs, regVals)}
       <label class="radio" style="font-weight:400;font-size:13px">
         <input type="checkbox" name="terms" required checked> <span>Acepto los <a class="linkbtn" href="#/ayuda?t=terminos" target="_blank">Términos y Condiciones</a> y la <a class="linkbtn" href="#/ayuda?t=privacidad" target="_blank">Política de Privacidad</a>.</span>
       </label>
-      <p class="err" role="alert">${esc(regErr)}</p>
+      <p class="err" role="alert">${existe ? `Ya existe una cuenta con ese correo. <a class="linkbtn" href="#/recuperar?e=${enc((regVals.email || '').toLowerCase())}">¿Olvidaste tu contraseña?</a>` : esc(regErr)}</p>
       <button class="btn full" type="submit">Crear cuenta →</button>
     </form>
+    <p class="muted" style="font-size:13px">Te enviaremos un correo para activar tu cuenta y crear tu contraseña.</p>
     <p style="font-size:14px">¿Ya tienes cuenta? <a class="linkbtn" href="${conNext('#/login', qs)}">Iniciar sesión</a></p>
+  </div>`;
+}
+/* Activar la cuenta (o crear una contraseña nueva) con la clave temporal que llegó por correo */
+function activarPage(qs){
+  const nueva = qs.get('r') === '1';
+  return `<div class="auth">
+    <div class="logo" style="justify-content:center">${svg('bag')}<span>Tiendas<br><b>Urbano</b></span></div>
+    <h2 style="margin-top:14px">${nueva ? 'Crea una contraseña nueva' : 'Activa tu cuenta'}</h2>
+    <p class="muted" style="margin-top:0">Escribe la clave temporal que te enviamos por correo y elige tu contraseña.</p>
+    <form class="form" id="fActivar" novalidate>
+      <label>Email<input type="email" name="email" required value="${esc(qs.get('e') || '')}" autocomplete="username"></label>
+      <label>Clave temporal<input name="temp" required maxlength="10" autocomplete="one-time-code" placeholder="Ej: K7P2QX"></label>
+      <label>Contraseña nueva<div class="pwd"><input type="password" name="pass" required minlength="4" autocomplete="new-password" placeholder="mínimo 4 caracteres"><button type="button" data-act="ver" aria-label="Mostrar contraseña">${svg('eye')}</button></div></label>
+      <label>Repite la contraseña<input type="password" name="pass2" required autocomplete="new-password"></label>
+      <p class="err" role="alert">${esc(actErr)}</p>
+      <button class="btn full" type="submit">${nueva ? 'Guardar contraseña' : 'Activar mi cuenta'} →</button>
+    </form>
+    <p style="font-size:14px"><a class="linkbtn" href="#/correos">Ver correos simulados</a></p>
+  </div>`;
+}
+/* Recuperar la contraseña: se envía una clave temporal nueva */
+function recuperarPage(qs){
+  if (recListo) return `<div class="auth">
+    <div class="okicon">${svg('mail', 'i')}</div>
+    <h2>Revisa tu correo</h2>
+    <p>Si <b>${esc(recListo)}</b> tiene una cuenta, te enviamos las instrucciones para crear una contraseña nueva.</p>
+    <a class="btn full" href="#/correos?para=${enc(recListo)}">Abrir mis correos (simulado)</a>
+    <p style="font-size:14px"><a class="linkbtn" href="#/login">Volver a iniciar sesión</a></p>
+  </div>`;
+  return `<div class="auth">
+    <div style="text-align:left"><a href="#/login" class="back" aria-label="Volver">${svg('back', 'i')}</a></div>
+    <h2>¿Olvidaste tu contraseña?</h2>
+    <p class="muted" style="margin-top:0">Escribe tu correo y te enviaremos una clave temporal para crear una nueva.</p>
+    <form class="form" id="fRecuperar" novalidate>
+      <label>Email<input type="email" name="email" required autocomplete="email" value="${esc(qs.get('e') || '')}"></label>
+      <p class="err" role="alert" id="errRec"></p>
+      <button class="btn full" type="submit">Enviar instrucciones →</button>
+    </form>
   </div>`;
 }
 function accountPage(){
   const pedidos = S.orders.filter(o => o.email === S.session);
+  const u = usuario();
   return `<h2>Mi cuenta</h2>
     <div class="card" style="margin-bottom:16px">
-      <p style="margin:0 0 12px">Sesión iniciada como <b>${esc(S.session)}</b></p>
+      <p style="margin:0 0 12px">Sesión iniciada como <b>${esc(u && u.nombre ? u.nombre : S.session)}</b>${u && u.nombre ? ` · ${esc(S.session)}` : ''}${u && u.rut ? `<br><span class="muted">RUT ${esc(u.rut)}${u.tel ? ' · ' + esc(u.tel) : ''}</span>` : ''}</p>
       <button class="btn ghost" data-act="logout">Cerrar sesión</button>
     </div>
     <h3>Mis pedidos</h3>
     <div class="card">${pedidos.length ? pedidos.map(o => `<details class="ord-d">
-        <summary class="ord"><span><b>${esc(o.id)}</b> <span class="estado ${claseEstado(o.estado || 'Recibido')}">${esc(o.estado || 'Recibido')}</span><br><span class="muted">${esc(o.fecha)} · ${esc(METODOS[o.metodo] || '')} · ${o.retiro ? 'Retiro en tienda' : 'Despacho'}</span></span><b>${fmt(o.total)}</b></summary>
-        <div class="ord-items">${(o.items || []).map(it => `<div class="line"><span>${esc(it.nombre)} · Talla ${esc(it.talla)} × ${it.qty}</span><span>${it.precio ? fmt(it.precio * it.qty) : ''}</span></div>`).join('')}</div>
+        <summary class="ord"><span><b>${esc(o.id)}</b> <span class="estado ${claseEstado(o.estado)}">${esc(o.estado)}</span><br><span class="muted">${esc(o.fecha)} · ${esc(METODOS[o.metodo] || '')} · ${o.retiro ? 'Retiro en tienda' : 'Despacho'}</span></span><b>${fmt(o.total)}</b></summary>
+        <div class="ord-items">${(o.items || []).map(it => `<div class="line"><span>${esc(it.nombre)} · Talla ${esc(it.talla)} × ${it.qty}</span><span>${it.precio ? fmt(it.precio * it.qty) : ''}</span></div>`).join('')}
+          <div class="line"><span>${o.retiro ? 'Retiro en tienda' : 'Envío'}</span><span>${o.envio ? fmt(o.envio) : 'Gratis'}</span></div>
+          ${o.entrega && !['Entregado', 'Cancelado'].includes(o.estado) ? `<div class="line"><span>${o.retiro ? 'Listo para retiro' : 'Fecha probable de envío'}</span><span>${esc(o.entrega)}</span></div>` : ''}
+          ${o.datos && o.datos.dir ? `<p class="muted" style="margin:4px 0">Despacho a ${esc(o.datos.dir)}, ${esc(o.datos.comuna || '')}</p>` : ''}
+          ${o.estado === 'Pendiente de pago' ? `<p class="err" style="margin:6px 0">${esc(o.motivo || 'El pago aún no se completa.')}</p><button class="btn sm2" data-act="reintentar" data-o="${esc(o.id)}">Reintentar pago</button>` : ''}
+          ${o.boleta ? `<a class="btn ghost sm2" href="#/boleta?id=${enc(o.id)}">Ver boleta N° ${o.boleta.folio}</a>` : ''}
+        </div>
       </details>`).join('')
       : '<p class="muted" style="margin:0">Aún no tienes pedidos. <a class="linkbtn" href="#/catalogo">Ir a comprar</a></p>'}</div>
     <p class="muted" style="margin-top:14px">¿Necesitas ayuda con un pedido? <a class="linkbtn" href="#/contacto">Escríbenos</a></p>`;
+}
+
+
+/* ===================== CORREOS SIMULADOS =====================
+   El prototipo no envía correos de verdad: los guarda en una bandeja que se ve en #/correos.
+   Ahí llegan la activación de cuenta, la recuperación de contraseña, la boleta, los avisos de pedido
+   y los reportes y alertas del dueño. */
+function enviarCorreo(para, asunto, parrafos, enlace){
+  S.correos.unshift({id: String(Date.now()) + Math.floor(Math.random() * 1000), para, asunto, parrafos, enlace: enlace || null, fecha: new Date().toLocaleString('es-CL'), leido: false});
+  S.correos = S.correos.slice(0, 80);
+  save();
+}
+const correosNuevos = () => (S.correos || []).filter(c => !c.leido).length;
+function correosPage(qs){
+  const para = qs.get('para') || '';
+  const lista = S.correos.filter(c => !para || c.para === para);
+  const quienes = [...new Set(S.correos.map(c => c.para))];
+  const html = `<nav class="crumbs"><a href="#/inicio">Inicio</a> / Correos simulados</nav>
+    <h2>Correos simulados</h2>
+    <p class="muted" style="margin-top:0">El prototipo no envía correos reales. Aquí aparecen los que el sitio enviaría: activación de cuenta, contraseñas, boletas, avisos de pedidos y reportes para el dueño.</p>
+    ${quienes.length > 1 ? `<div class="chips"><a class="chip ${!para ? 'on' : ''}" href="#/correos">Todos</a>${quienes.map(q => `<a class="chip ${para === q ? 'on' : ''}" href="#/correos?para=${enc(q)}">${esc(q)}</a>`).join('')}</div>` : ''}
+    <div class="card">${lista.length ? lista.map((c, i) => `<details class="mail" ${i === 0 ? 'open' : ''}>
+        <summary><span>${c.leido ? '' : '<span class="punto"></span>'}<b>${esc(c.asunto)}</b><br><span class="muted">Para: ${esc(c.para)}</span></span><span class="muted">${esc(c.fecha)}</span></summary>
+        <div class="cuerpo">${(c.parrafos || []).map(t => `<p>${esc(t)}</p>`).join('')}
+          ${c.enlace && String(c.enlace.href).startsWith('#/') ? `<a class="btn sm2" href="${esc(c.enlace.href)}">${esc(c.enlace.txt)}</a>` : ''}</div>
+      </details>`).join('') : '<p class="muted" style="margin:0">No hay correos todavía.</p>'}</div>`;
+  if (lista.some(c => !c.leido)) { lista.forEach(c => { c.leido = true; }); save(); }
+  return html;
+}
+
+/* RUT chileno (ej: 12.345.678-5): revisa el formato y el dígito verificador (módulo 11) */
+function rutOk(rut){
+  const m = String(rut || '').replace(/[.\s]/g, '').toUpperCase().match(/^(\d{7,8})-?([\dK])$/);
+  if (!m) return false;
+  let suma = 0, mul = 2;
+  for (let i = m[1].length - 1; i >= 0; i--) { suma += Number(m[1][i]) * mul; mul = mul === 7 ? 2 : mul + 1; }
+  const dv = 11 - (suma % 11);
+  return (dv === 11 ? '0' : dv === 10 ? 'K' : String(dv)) === m[2];
+}
+/* Clave temporal de 6 letras y números (sin O, 0, I ni 1 para no confundirse) */
+function claveTemporal(){
+  const letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let c = '';
+  for (let i = 0; i < 6; i++) c += letras[Math.floor(Math.random() * letras.length)];
+  return c;
+}
+const VIGENCIA_CLAVE = 24 * 60 * 60 * 1000;   /* la clave temporal vence en 24 horas */
+
+/* ===================== PAGO, BOLETA Y STOCK ===================== */
+/* Estados en que el pedido ya descontó stock (los pendientes y cancelados no) */
+const descuentaStock = e => !['Pendiente de pago', 'Cancelado'].includes(e);
+const esVenta = o => descuentaStock(o.estado);
+/* Registro de movimientos de bodega: entradas, ventas, ajustes y devoluciones */
+function registrarMov(p, talla, cambio, motivo, quien, fecha, costo){
+  if (!cambio) return;
+  S.movs.unshift({fecha: fechaOk(fecha) ? fecha : hoyISO(), hora: new Date().toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'}),
+    id: p.id, prod: p.name, talla, cambio, motivo, quien, costo: Number(costo) || 0});
+  S.movs = S.movs.slice(0, 300);
+}
+/* Si un producto pasa a stock crítico, se avisa al dueño por correo (una vez, al cruzar el límite) */
+function revisarCritico(p, estabaBien){
+  if (!estabaBien || estadoStock(p).cls === 'ok' || !S.alertas.stock) return;
+  enviarCorreo(DUENO.email, `Stock crítico: ${p.name}`, [
+    `${p.name} quedó con ${estadoStock(p).txt.toLowerCase()}.`,
+    'Unidades por talla: ' + sizesOf(p).map(t => `${t}: ${stockDe(p, t)}`).join(' · '),
+    'Revisa el inventario para reponer a tiempo.'], {href: '#/admin', txt: 'Abrir el inventario'});
+}
+/* Suma o resta del stock las unidades de un pedido (signo -1 = venta, +1 = devolución) */
+function moverStock(o, signo, motivo, quien){
+  (o.items || []).forEach(it => {
+    const p = it.id ? prodById(it.id) : PRODUCTS.find(x => x.name === it.nombre);
+    if (!p || !sizesOf(p).includes(it.talla)) return;
+    const bien = estadoStock(p).cls === 'ok', antes = stockDe(p, it.talla);
+    p.stock[it.talla] = Math.max(0, antes + signo * it.qty);
+    registrarMov(p, it.talla, p.stock[it.talla] - antes, motivo + ' ' + o.id, quien);
+    revisarCritico(p, bien);
+  });
+}
+function emitirBoleta(o){
+  if (o.boleta) return;
+  S.folio = (S.folio || 1000) + 1;
+  o.boleta = {folio: S.folio, fecha: new Date().toLocaleString('es-CL')};
+  enviarCorreo(o.email, `Compra confirmada y boleta electrónica · Pedido ${o.id}`, [
+    `¡Gracias por tu compra! Tu pago de ${fmt(o.total)} fue aprobado.`,
+    `Adjuntamos tu boleta electrónica N° ${o.boleta.folio}.`,
+    o.retiro ? 'Te avisaremos cuando tu pedido esté listo para retiro.' : `Fecha estimada de entrega: ${o.entrega || 'por confirmar'}.`],
+    {href: '#/boleta?id=' + enc(o.id), txt: 'Ver boleta electrónica'});
+}
+/* El banco aprueba el pago: se revisa el stock, se descuenta una sola vez y se emite la boleta */
+function aprobarPago(id){
+  const o = S.orders.find(x => x.id === id);
+  if (!o || o.estado !== 'Pendiente de pago') return false;
+  const falta = (o.items || []).find(it => { const p = prodById(it.id); return !p || stockDe(p, it.talla) < it.qty; });
+  if (falta) { o.motivo = `No se pudo cobrar: ya no queda stock suficiente de ${falta.nombre} talla ${falta.talla}.`; save(); return false; }
+  moverStock(o, -1, 'Venta', 'Sistema (venta web)');
+  o.estado = 'Pagado'; o.motivo = '';
+  emitirBoleta(o);
+  if (S.alertas.venta) enviarCorreo(DUENO.email, `Nueva venta: ${o.id} por ${fmt(o.total)}`, [
+    `Se pagó el pedido ${o.id} de ${o.email}.`,
+    (o.items || []).map(it => `${it.nombre} (${it.talla}) × ${it.qty}`).join(' · '),
+    o.retiro ? 'Retiro en tienda.' : `Despacho a ${(o.datos && o.datos.comuna) || ''}.`], {href: '#/admin', txt: 'Ver pedidos'});
+  S.prods = PRODUCTS;
+  save();
+  return true;
+}
+function pasarela(){
+  const o = S.orders.find(x => x.id === pagoId);
+  if (!o || o.estado !== 'Pendiente de pago') { cStep = 2; return checkoutPage(); }
+  return `<div class="card pasarela">
+    <p class="muted" style="margin:0">${svg('lock')} Pago seguro · ${esc(METODOS[o.metodo] || 'Webpay Plus')} (simulado)</p>
+    <h2 style="margin:10px 0 0">Tiendas Urbano</h2>
+    <p class="muted" style="margin:2px 0 0">Pedido ${esc(o.id)}</p>
+    <div class="monto">${fmt(o.total)}</div>
+    <p class="aviso">En la tienda real aquí se abre la página de Webpay. Tiendas Urbano no pide ni guarda los datos de tu tarjeta.</p>
+    <p class="muted">Para probar el prototipo, elige qué responde el banco:</p>
+    <div class="btnrow" style="justify-content:center">
+      <button class="btn" data-act="pagoOk">Aprobar pago</button>
+      <button class="btn ghost" data-act="pagoNo">Rechazar pago</button>
+    </div>
+  </div>`;
+}
+function pagoRechazado(){
+  const o = S.orders.find(x => x.id === pagoId);
+  if (!o) { cStep = 2; return checkoutPage(); }
+  return `<div class="card narrow" style="text-align:center;margin-top:20px">
+    <h2>No se pudo completar el pago</h2>
+    <p class="err" style="font-size:15px">${esc(o.motivo || 'El banco rechazó el pago.')}</p>
+    <p>Tu pedido <b>${esc(o.id)}</b> quedó <b>pendiente de pago</b>. No se hizo ningún cargo ni se descontó stock.</p>
+    <div class="btnrow" style="justify-content:center">
+      <a class="btn ghost" href="#/cuenta">Ver mis pedidos</a>
+      <button class="btn" data-act="reintentar" data-o="${esc(o.id)}">Reintentar pago</button>
+    </div>
+  </div>`;
+}
+/* Boleta electrónica de ejemplo (se puede imprimir o guardar como PDF) */
+function boletaPage(qs){
+  const o = S.orders.find(x => x.id === qs.get('id'));
+  if (!o || !o.boleta || (o.email !== S.session && !rolActual())) return `<div class="empty"><p>No encontramos esa boleta. Inicia sesión con la cuenta que hizo la compra.</p><a class="btn" href="#/cuenta">Ir a mi cuenta</a></div>`;
+  const u = S.users.find(x => x.email === o.email) || {};
+  const neto = Math.round(o.total / 1.19);
+  return `<div class="card boleta">
+    <div class="bol-top">
+      <div><b style="font-size:17px">Tiendas Urbano SpA</b><br>Venta de vestuario femenino<br>Av. Providencia 1234, Providencia<br>RUT 76.123.456-0</div>
+      <div class="folio">BOLETA ELECTRÓNICA<br>N° ${o.boleta.folio}</div>
+    </div>
+    <p style="margin:0 0 10px">Fecha: ${esc(o.boleta.fecha)} · Pedido ${esc(o.id)}<br>Cliente: ${esc(u.nombre || (o.datos && o.datos.nombre) || o.email)}${u.rut ? ' · RUT ' + esc(u.rut) : ''}</p>
+    <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Descripción</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead><tbody>
+      ${(o.items || []).map(it => `<tr><td>${esc(it.nombre)} · talla ${esc(it.talla)}</td><td>${it.qty}</td><td>${fmt(it.precio)}</td><td>${fmt(it.precio * it.qty)}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${o.descuento ? `<div class="line desc"><span>Descuento ${esc(o.cupon || '')}</span><span>−${fmt(o.descuento)}</span></div>` : ''}
+    <div class="line"><span>${o.retiro ? 'Retiro en tienda' : 'Despacho'}</span><span>${o.envio ? fmt(o.envio) : 'Gratis'}</span></div>
+    <div class="line"><span>Monto neto</span><span>${fmt(neto)}</span></div>
+    <div class="line"><span>IVA (19%)</span><span>${fmt(o.total - neto)}</span></div>
+    <div class="line total"><span>Total</span><span>${fmt(o.total)}</span></div>
+    <p class="muted">Pago: ${esc(METODOS[o.metodo] || '')}. Documento de ejemplo generado por el prototipo: no tiene validez tributaria.</p>
+    <div class="btnrow no-print">
+      <a class="btn ghost" href="#/cuenta">← Mis pedidos</a>
+      <button class="btn" data-act="imprimir">Imprimir o guardar en PDF</button>
+    </div>
+  </div>`;
+}
+/* Botones para compartir un producto. Instagram y YouTube no tienen enlace para compartir, así que abren la red. */
+function compartir(p){
+  const link = enc(location.href.split('#')[0] + '#/producto?id=' + p.id), texto = enc(p.name + ' en Tiendas Urbano');
+  return `<div class="share"><span class="muted">Compartir:</span>
+      <a href="https://twitter.com/intent/tweet?text=${texto}&url=${link}" target="_blank" rel="noopener" aria-label="Compartir en X">${svg('x')}</a>
+      <a href="https://www.facebook.com/sharer/sharer.php?u=${link}" target="_blank" rel="noopener" aria-label="Compartir en Facebook">${svg('facebook')}</a>
+      <a href="https://www.instagram.com/" target="_blank" rel="noopener" aria-label="Abrir Instagram">${svg('instagram')}</a>
+      <a href="https://www.youtube.com/" target="_blank" rel="noopener" aria-label="Abrir YouTube">${svg('youtube')}</a>
+    </div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Las redes sociales son solo para difundir: las compras se hacen en este sitio.</p>`;
+}
+/* Descarga un archivo de texto (lista del catálogo o resumen para Excel) */
+function descargar(nombre, texto, tipo){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + texto], {type: tipo || 'text/plain;charset=utf-8'}));
+  a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function textoCatalogo(qs){
+  const list = filtrar(qs);
+  return [`Tiendas Urbano · Resultados del catálogo${qs.get('q') ? ' para "' + qs.get('q') + '"' : ''}`, `Generado el ${new Date().toLocaleString('es-CL')}`, '',
+    ...list.map(p => `${p.name} | ${p.tipo} | ${fmt(precio(p))}${antes(p) ? ' (antes ' + fmt(antes(p)) + ')' : ''} | ${stockTotal(p) ? 'Tallas disponibles: ' + sizesOf(p).filter(t => stockDe(p, t) > 0).join(', ') : 'Agotado'}`)].join('\r\n');
 }
 
 /* ===================== AYUDA Y CONTACTO ===================== */
@@ -1229,7 +1570,7 @@ function tablaTallas(){
 const INFO = {
   faq: ['Preguntas frecuentes', `
     <details open><summary>¿Cuánto demora mi pedido?</summary><p>En Santiago, de 2 a 3 días hábiles. En regiones, de 3 a 6 días hábiles.</p></details>
-    <details><summary>¿Cuánto cuesta el envío?</summary><p>El envío a domicilio cuesta ${fmt(COSTO_ENVIO)} y es gratis en compras desde ${fmt(ENVIO_GRATIS)}. El retiro en tienda siempre es gratis.</p></details>
+    <details><summary>¿Cuánto cuesta el envío?</summary><p>El envío a domicilio cuesta ${fmt(COSTO_ENVIO)} en la Región Metropolitana y ${fmt(COSTO_REGIONES)} a regiones, y es gratis en compras desde ${fmt(ENVIO_GRATIS)}. El retiro en tienda siempre es gratis.</p></details>
     <details><summary>¿Puedo cambiar una prenda?</summary><p>Sí, tienes 30 días desde que recibes tu compra. La prenda debe estar sin uso y con etiquetas. <a class="linkbtn" href="#/ayuda?t=cambios">Ver política de cambios</a></p></details>
     <details><summary>¿Qué talla elijo?</summary><p>Revisa nuestra <a class="linkbtn" href="#/ayuda?t=tallas">guía de tallas</a>. Si estás entre dos tallas, te recomendamos la más grande.</p></details>
     <details><summary>¿Qué medios de pago aceptan?</summary><p>Tarjetas de crédito y débito, transferencia bancaria, Webpay / Onepay y pago en tienda. En este prototipo los pagos son simulados.</p></details>
@@ -1237,7 +1578,7 @@ const INFO = {
   envios: ['Envíos y despachos', `
     <p>Despachamos a todo Chile.</p>
     <ul><li><b>Santiago:</b> 2 a 3 días hábiles.</li><li><b>Regiones:</b> 3 a 6 días hábiles.</li>
-    <li><b>Costo:</b> ${fmt(COSTO_ENVIO)}, gratis en compras desde ${fmt(ENVIO_GRATIS)}.</li>
+    <li><b>Costo:</b> ${fmt(COSTO_ENVIO)} en la Región Metropolitana y ${fmt(COSTO_REGIONES)} a regiones; gratis en compras desde ${fmt(ENVIO_GRATIS)}. Antes de pagar ves el costo y la fecha estimada según tu comuna.</li>
     <li><b>Retiro en tienda:</b> gratis en Av. Providencia 1234, de lunes a sábado de 10:00 a 20:00.</li></ul>`],
   cambios: ['Cambios y devoluciones', `
     <ul><li>Tienes <b>30 días</b> desde que recibes tu compra para cambiar o devolver.</li>
@@ -1294,6 +1635,14 @@ function contactoPage(){
 /* ===================== PANEL DEL DUEÑO ===================== */
 /* Cuenta de demostración del dueño (en una tienda real sería una contraseña privada) */
 const DUENO = {email:'dueno@urbano.cl', pass:'dueno123'};
+/* Cuentas internas de demostración: cada rol ve solo sus pestañas */
+const INTERNOS = [
+  {email: DUENO.email, pass: DUENO.pass, nombre: 'Dueño', titulo: 'Panel del dueño', tabs: null},
+  {email: 'bodega@urbano.cl', pass: 'bodega123', nombre: 'Encargado de bodega', titulo: 'Panel de bodega', tabs: ['inventario']},
+  {email: 'despacho@urbano.cl', pass: 'despacho123', nombre: 'Despachador', titulo: 'Panel de despacho', tabs: ['despachos']}
+];
+const rolActual = () => S.admin === true ? INTERNOS[0] : INTERNOS.find(u => u.email === S.admin) || null;
+let filtroComuna = '', rango = {desde: '', hasta: ''};
 let AD = {tab:'resumen', edit:null, filtro:'todos'};   /* edit: null (lista) | 'nuevo' | id de producto */
 let fotoNueva = null;                    /* foto elegida en el formulario de producto */
 let slideFotos = {};                     /* fotos elegidas para los banners */
@@ -1331,34 +1680,42 @@ function adminLoginPage(){
       <p class="err">${esc(adminErr)}</p>
       <button class="btn full" type="submit">Entrar al panel →</button>
     </form>
-    <p class="muted" style="margin-top:12px">Pídele el correo y la contraseña al responsable de la tienda.</p>
+    <p class="muted" style="margin-top:12px">Cuentas de la demostración: dueño (dueno@urbano.cl · dueno123), bodega (bodega@urbano.cl · bodega123) y despacho (despacho@urbano.cl · despacho123).</p>
   </div>`;
 }
-const ESTADOS = ['Recibido', 'En preparación', 'Enviado', 'Listo para retiro', 'Entregado', 'Cancelado'];
-const claseEstado = e => ({'Recibido': 'e-nuevo', 'En preparación': 'e-prep', 'Enviado': 'e-env', 'Listo para retiro': 'e-env', 'Entregado': 'e-ok', 'Cancelado': 'e-can'}[e] || 'e-nuevo');
-const pendientes = () => S.orders.filter(o => ['Recibido', 'En preparación'].includes(o.estado || 'Recibido'));
+const ESTADOS = ['Pendiente de pago', 'Pagado', 'En preparación', 'Enviado', 'Listo para retiro', 'Entregado', 'Cancelado'];
+const claseEstado = e => ({'Pendiente de pago': 'e-pend', 'Pagado': 'e-nuevo', 'En preparación': 'e-prep', 'Enviado': 'e-env', 'Listo para retiro': 'e-env', 'Entregado': 'e-ok', 'Cancelado': 'e-can'}[e] || 'e-nuevo');
+const pendientes = () => S.orders.filter(o => ['Pagado', 'En preparación'].includes(o.estado));
 
 function adminPage(){
+  const rol = rolActual();
   const agotados = PRODUCTS.filter(p => !stockTotal(p)).length;
-  const tabs = [
+  const porDespachar = S.orders.filter(o => !o.retiro && ['Pagado', 'En preparación'].includes(o.estado)).length;
+  let tabs = [
     ['resumen', 'Resumen'],
     ['productos', 'Productos'],
     ['inventario', `Inventario${agotados ? ` (${agotados} agotados)` : ''}`],
     ['pedidos', `Pedidos${pendientes().length ? ` (${pendientes().length} por preparar)` : ''}`],
+    ['despachos', `Despachos${porDespachar ? ` (${porDespachar})` : ''}`],
+    ['reportes', 'Reportes'],
     ['mensajes', `Mensajes (${(S.mensajes || []).length})`],
     ['banners', 'Banners de portada'],
     ['ajustes', 'Ajustes']
-  ].map(([k, t]) => `<button class="tab ${AD.tab === k ? 'on' : ''}" data-act="adTab" data-t="${k}" ${AD.tab === k ? 'aria-current="true"' : ''}>${t}</button>`).join('');
+  ].filter(([k]) => !rol.tabs || rol.tabs.includes(k) || k === 'ajustes');
+  if (!tabs.some(([k]) => k === AD.tab)) AD.tab = tabs[0][0];
+  tabs = tabs.map(([k, t]) => `<button class="tab ${AD.tab === k ? 'on' : ''}" data-act="adTab" data-t="${k}" ${AD.tab === k ? 'aria-current="true"' : ''}>${t}</button>`).join('');
   let body = '';
   if (AD.tab === 'resumen') body = resumenPanel();
   if (AD.tab === 'productos') body = AD.edit ? formProducto() : listaProductos();
   if (AD.tab === 'inventario') body = inventarioPanel();
   if (AD.tab === 'pedidos') body = listaPedidos();
+  if (AD.tab === 'despachos') body = despachosPanel();
+  if (AD.tab === 'reportes') body = reportesPanel();
   if (AD.tab === 'mensajes') body = listaMensajes();
   if (AD.tab === 'banners') body = formBanners();
   if (AD.tab === 'ajustes') body = ajustes();
-  return `<h2>Panel del dueño</h2>
-    <p class="muted" style="margin-top:0">Los cambios se guardan solos y se ven de inmediato en la tienda.</p>
+  return `<h2>${rol.titulo}</h2>
+    <p class="muted" style="margin-top:0">${rol.tabs ? `Entraste como <b>${rol.nombre}</b>. ` : ''}Los cambios se guardan solos y se ven de inmediato en la tienda.</p>
     <div class="tabs">${tabs}</div>
     ${body}`;
 }
@@ -1368,7 +1725,7 @@ function resumenPanel(){
   const agotados = PRODUCTS.filter(p => !stockTotal(p));
   const pocos = PRODUCTS.filter(p => stockTotal(p) && estadoStock(p).cls === 'poco');
   const ocultos = PRODUCTS.filter(p => p.oculto).length;
-  const vendido = S.orders.filter(o => o.estado !== 'Cancelado').reduce((a, o) => a + o.total, 0);
+  const vendido = S.orders.filter(esVenta).reduce((a, o) => a + o.total, 0);
   const tarjeta = (n, txt, tab, cls, filtro = '') =>
     `<button class="rcard ${cls}" data-act="adIr" data-t="${tab}" data-f="${filtro}"><b>${n}</b><span>${txt}</span><em>Ver →</em></button>`;
   return `<div class="rgrid">
@@ -1386,7 +1743,8 @@ function resumenPanel(){
         <li><b>Vender un producto nuevo:</b> ve a <button class="linkbtn" data-act="adIr" data-t="productos">Productos</button> → <b>Subir producto nuevo</b>.</li>
         <li><b>Cambiar un precio o poner una oferta:</b> <b>Productos</b> → <b>Editar</b>.</li>
         <li><b>Sacar un producto de la tienda sin borrarlo:</b> <b>Productos</b> → <b>Ocultar</b>. Lo puedes volver a mostrar cuando quieras.</li>
-        <li><b>Avisar que un pedido salió:</b> <button class="linkbtn" data-act="adIr" data-t="pedidos">Pedidos</button> → cambia el estado a <b>Enviado</b>. La clienta lo ve en "Mis pedidos".</li>
+        <li><b>Avisar que un pedido salió:</b> <button class="linkbtn" data-act="adIr" data-t="despachos">Despachos</button> → <b>Marcar despachado</b>. La clienta lo ve en "Mis pedidos" y recibe un correo.</li>
+        <li><b>Ver cuánto vendí y cuánto compré:</b> <button class="linkbtn" data-act="adIr" data-t="reportes">Reportes</button>. Ahí también programas los reportes por correo.</li>
       </ul>
     </div>`;
 }
@@ -1398,6 +1756,7 @@ function filaInventario(p){
       <div class="thumb" style="background:${p.bg};width:52px;height:66px">${pic(p)}</div>
       <div class="grow inv-info">
         <b>${esc(p.name)}</b>
+        <div class="ubic">Ubicación: ${esc(ubicDe(p))}</div>
         <div><span class="chip-st ${e.cls}" id="est-${p.id}">${e.txt}</span> <span class="muted" id="tot-${p.id}">${stockTotal(p)} en total</span>${p.oculto ? ' <span class="chip-st oculto">Oculto</span>' : ''}</div>
       </div>
       <div class="inv-tallas">${sizesOf(p).map(s => `<div class="stcell">
@@ -1410,29 +1769,52 @@ function filaInventario(p){
         </div>`).join('')}</div>
     </div>`;
 }
+/* Ubicación en bodega: la que escribió el dueño o una por defecto según la categoría */
+const ubicDe = p => p.ubic || `Pasillo ${'ABCDEFGH'[Math.max(0, CATS.findIndex(c => c.t === p.tipo))]}, estante ${1 + (p.id % 4)}`;
 function inventarioPanel(){
   const f = AD.filtro || 'todos';
+  const criticos = PRODUCTS.filter(p => estadoStock(p).cls !== 'ok');
   const cuenta = c => PRODUCTS.filter(p => c === 'todos' || estadoStock(p).cls === (c === 'agotados' ? 'agotado' : 'poco')).length;
   const chips = [['todos', 'Todos'], ['poco', 'Poco stock'], ['agotados', 'Agotados']]
     .map(([k, t]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="adFiltro" data-f="${k}">${t} (${cuenta(k)})</button>`).join('');
   const lista = PRODUCTS.filter(p => f === 'todos' || estadoStock(p).cls === (f === 'agotados' ? 'agotado' : 'poco'));
   return `<div class="card" style="margin-bottom:12px">
       <b>¿Cómo se usa?</b>
-      <p class="muted" style="margin:4px 0 0">Cada casilla es la cantidad que tienes de esa talla. Aprieta <b>+</b> cuando llegue ropa y <b>−</b> si se vendió en la tienda física. También puedes escribir el número. Se guarda solo. Si una talla queda en <b>0</b>, aparece tachada en la tienda.</p>
+      <p class="muted" style="margin:4px 0 0">Cuando llegue mercadería, regístrala en el formulario de abajo: queda guardado quién la ingresó y cuándo. Para correcciones rápidas usa <b>+</b> y <b>−</b> (o escribe el número). Si una talla queda en <b>0</b>, aparece tachada en la tienda.</p>
     </div>
+    ${criticos.length ? `<p class="aviso" role="status" style="margin:0 0 12px"><b>Alerta de stock crítico:</b> ${criticos.length} ${criticos.length === 1 ? 'producto está agotado o con' : 'productos están agotados o con'} pocas unidades. <button class="linkbtn" data-act="adFiltro" data-f="poco">Ver poco stock</button> · <button class="linkbtn" data-act="adFiltro" data-f="agotados">Ver agotados</button></p>` : ''}
+    <form class="card" id="fEntrada" style="margin-bottom:12px" novalidate>
+      <h3 style="margin:0 0 10px">Registrar entrada de mercadería</h3>
+      <div class="fila-form">
+        <label>Producto<select name="prod">${PRODUCTS.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+        <label>Talla<select name="talla">${[...SIZES, 'Única'].map(t => `<option>${t}</option>`).join('')}</select></label>
+        <label>Cantidad<input name="cant" type="number" min="1" max="999" step="1" value="1"></label>
+        <label>Fecha<input name="fecha" type="date" value="${hoyISO()}"></label>
+        <label>Costo unitario (opcional)<input name="costo" type="number" min="0" step="1" placeholder="Ej: 4500"></label>
+        <button class="btn" type="submit">Registrar entrada</button>
+      </div>
+      <p class="err" id="errEntrada" role="alert"></p>
+    </form>
     <div class="chips">${chips}</div>
     <div class="btnrow" style="margin-bottom:12px">
       <input id="adBuscar" type="search" class="adbuscar" placeholder="Buscar producto…" aria-label="Buscar producto en el inventario" autocomplete="off">
       <span class="muted" id="adCuenta">${lista.length} productos</span>
     </div>
-    <div class="card">${lista.length ? lista.map(filaInventario).join('') : '<p class="muted" style="margin:0">No hay productos en esta lista. ¡Bien!</p>'}</div>`;
+    <div class="card">${lista.length ? lista.map(filaInventario).join('') : '<p class="muted" style="margin:0">No hay productos en esta lista. ¡Bien!</p>'}</div>
+    <h3>Últimos movimientos de bodega</h3>
+    <div class="card tabla-wrap">${S.movs.length ? `<table class="tabla"><thead><tr><th>Fecha</th><th>Producto</th><th>Talla</th><th>Cambio</th><th>Motivo</th><th>Responsable</th></tr></thead><tbody>
+      ${S.movs.slice(0, 20).map(m => `<tr><td>${fechaCL(m.fecha)} ${esc(m.hora || '')}</td><td>${esc(m.prod)}</td><td>${esc(m.talla)}</td><td><b>${m.cambio > 0 ? '+' : ''}${m.cambio}</b></td><td>${esc(m.motivo)}</td><td>${esc(m.quien)}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="muted" style="margin:0">Todavía no hay movimientos registrados.</p>'}</div>`;
 }
 /* Cambia el stock de una talla y actualiza la fila sin redibujar la página */
 function cambiarStock(id, s, valor){
   const p = prodById(id);
   if (!p) return;
   const n = Math.max(0, Math.min(999, Math.floor(Number(valor) || 0)));
+  const bien = estadoStock(p).cls === 'ok';
+  registrarMov(p, s, n - stockDe(p, s), 'Ajuste manual', (rolActual() || INTERNOS[0]).nombre);
   p.stock[s] = n;
+  revisarCritico(p, bien);
   guardarProductos();
   const input = document.querySelector(`input[data-stock="${id}"][data-s="${s}"]`);
   if (input) { input.value = n; input.classList.toggle('cero', !n); }
@@ -1445,7 +1827,7 @@ function cambiarStock(id, s, valor){
 /* Pedidos: el dueño cambia el estado y la clienta lo ve en "Mis pedidos" */
 function listaPedidos(){
   if (!S.orders.length) return '<div class="empty"><p>Todavía no hay pedidos.</p></div>';
-  const validos = S.orders.filter(o => o.estado !== 'Cancelado');
+  const validos = S.orders.filter(esVenta);
   const total = validos.reduce((a, o) => a + o.total, 0);
   return `<div class="stats">
       <div class="card"><b>${validos.length}</b><span>pedidos</span></div>
@@ -1453,7 +1835,7 @@ function listaPedidos(){
       <div class="card"><b>${fmt(validos.length ? Math.round(total / validos.length) : 0)}</b><span>ticket promedio</span></div>
     </div>
     <p class="muted">Cambia el estado de cada pedido para que la clienta sepa en qué va. Si lo cancelas, las unidades vuelven al inventario.</p>
-    <div class="card">${S.orders.map(o => { const est = o.estado || 'Recibido'; return `<div class="ped">
+    <div class="card">${S.orders.map(o => { const est = o.estado; return `<div class="ped">
       <div class="ped-top">
         <div><b>${esc(o.id)}</b> · ${esc(o.email || '')}<br><span class="muted">${esc(o.fecha)} · ${esc(METODOS[o.metodo] || '')} · ${o.retiro ? 'Retiro en tienda' : 'Despacho a ' + esc((o.datos && o.datos.comuna) || '')}${o.cupon ? ' · Cupón ' + esc(o.cupon) : ''}</span></div>
         <b>${fmt(o.total)}</b>
@@ -1463,7 +1845,8 @@ function listaPedidos(){
       </label>
       <details><summary>Ver productos y datos</summary>
         <div class="ord-items">${(o.items || []).map(it => `<div class="line"><span>${esc(it.nombre)} · ${esc(it.talla)} × ${it.qty}</span><span>${it.precio ? fmt(it.precio * it.qty) : ''}</span></div>`).join('')}
-          ${o.datos ? `<p class="muted" style="margin:6px 0 0">${esc(o.datos.nombre || '')} · ${esc(o.datos.tel || '')}${o.datos.dir ? ' · ' + esc(o.datos.dir) : ''}</p>` : ''}</div>
+          ${o.datos ? `<p class="muted" style="margin:6px 0 0">${esc(o.datos.nombre || '')} · ${esc(o.datos.tel || '')}${o.datos.dir ? ' · ' + esc(o.datos.dir) : ''}</p>` : ''}
+          ${o.boleta ? `<p style="margin:6px 0 0"><a class="linkbtn" href="#/boleta?id=${enc(o.id)}">Ver boleta N° ${o.boleta.folio}</a></p>` : ''}</div>
       </details>
     </div>`; }).join('')}</div>`;
 }
@@ -1471,20 +1854,142 @@ function listaPedidos(){
 function cambiarEstado(id, nuevo){
   const o = S.orders.find(x => x.id === id);
   if (!o) return;
-  const antes = o.estado || 'Recibido';
-  if (antes === nuevo) return;
-  const mover = signo => (o.items || []).forEach(it => {
-    const p = it.id ? prodById(it.id) : PRODUCTS.find(x => x.name === it.nombre);
-    if (p && sizesOf(p).includes(it.talla)) p.stock[it.talla] = Math.max(0, stockDe(p, it.talla) + signo * it.qty);
-  });
-  if (nuevo === 'Cancelado') mover(+1);
-  if (antes === 'Cancelado') mover(-1);
+  const previo = o.estado;
+  if (previo === nuevo || !ESTADOS.includes(nuevo)) return;
+  const quien = (rolActual() || INTERNOS[0]).nombre;
+  /* Cancelar devuelve las unidades; reactivar o marcar como pagado las vuelve a descontar */
+  if (descuentaStock(previo) && !descuentaStock(nuevo)) moverStock(o, +1, 'Devolución por cancelación', quien);
+  if (!descuentaStock(previo) && descuentaStock(nuevo)) moverStock(o, -1, 'Venta', quien);
   o.estado = nuevo;
+  if (nuevo === 'Pagado') { o.motivo = ''; emitirBoleta(o); }
+  else enviarCorreo(o.email, `Tu pedido ${o.id} ahora está: ${nuevo}`, [
+    `El estado de tu pedido ${o.id} cambió de "${previo}" a "${nuevo}".`,
+    nuevo === 'Enviado' ? `Va en camino a ${(o.datos && o.datos.dir) || 'tu dirección'}. Fecha estimada: ${o.entrega || 'por confirmar'}.`
+      : nuevo === 'Listo para retiro' ? 'Ya puedes retirarlo en Av. Providencia 1234, de lunes a sábado de 10:00 a 20:00.'
+      : nuevo === 'Entregado' ? '¡Esperamos que disfrutes tu compra!'
+      : nuevo === 'Cancelado' ? 'Si tienes dudas, escríbenos desde la página de contacto.' : 'Te avisaremos cuando vuelva a cambiar.'],
+    {href: '#/cuenta', txt: 'Ver mis pedidos'});
   S.prods = PRODUCTS;
   if (!save()) toast(SIN_ESPACIO);
   else toast(nuevo === 'Cancelado' ? `Pedido ${id} cancelado: las unidades volvieron al inventario` : `Pedido ${id}: ${nuevo}`);
   render();
 }
+
+/* Despachos: lista diaria de traslados para el despachador (HU10) */
+function despachosPanel(){
+  const porSalir = S.orders.filter(o => !o.retiro && ['Pagado', 'En preparación'].includes(o.estado));
+  const enRuta = S.orders.filter(o => !o.retiro && o.estado === 'Enviado');
+  const comunas = [...new Set([...porSalir, ...enRuta].map(o => (o.datos && o.datos.comuna) || '').filter(Boolean))].sort();
+  if (filtroComuna && !comunas.includes(filtroComuna)) filtroComuna = '';
+  const deComuna = l => filtroComuna ? l.filter(o => o.datos && o.datos.comuna === filtroComuna) : l;
+  const fila = (o, boton) => `<div class="desp">
+      <div class="ped-top"><div><b>${esc(o.id)}</b> <span class="estado ${claseEstado(o.estado)}">${esc(o.estado)}</span><br>
+        <b>${esc((o.datos && o.datos.nombre) || '')}</b> · ${esc((o.datos && o.datos.tel) || '')}<br>
+        ${esc((o.datos && o.datos.dir) || '')}, <b>${esc((o.datos && o.datos.comuna) || '')}</b></div>
+        <span class="muted" style="text-align:right">Entrega estimada<br>${esc(o.entrega || '-')}</span></div>
+      <div>${(o.items || []).map(it => `${esc(it.nombre)} · talla ${esc(it.talla)} × <b>${it.qty}</b>`).join('<br>')}</div>
+      <div class="btnrow no-print" style="justify-content:flex-start">${boton}</div>
+    </div>`;
+  const a = deComuna(porSalir), b = deComuna(enRuta);
+  return `<div class="card" style="margin-bottom:12px">
+      <b>Traslados del día · ${new Date().toLocaleDateString('es-CL', {weekday: 'long', day: 'numeric', month: 'long'})}</b>
+      <p class="muted" style="margin:4px 0 0">Pedidos pagados con despacho a domicilio. Marca <b>Despachado</b> cuando el pedido salga y <b>Entregado</b> cuando llegue: la clienta lo ve en "Mis pedidos" y recibe un correo.</p>
+    </div>
+    <div class="fila-form no-print" style="margin-bottom:12px">
+      <label>Filtrar por comuna<select id="selComuna"><option value="">Todas las comunas</option>${comunas.map(c => `<option ${c === filtroComuna ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <button class="btn ghost" data-act="imprimir">Imprimir lista del día</button>
+    </div>
+    <h3>Por despachar (${a.length})</h3>
+    <div class="card">${a.length ? a.map(o => fila(o, `<button class="btn sm2" data-act="despachar" data-o="${esc(o.id)}">Marcar despachado</button>`)).join('') : '<p class="muted" style="margin:0">No hay traslados para hoy.</p>'}</div>
+    <h3>En ruta (${b.length})</h3>
+    <div class="card">${b.length ? b.map(o => fila(o, `<button class="btn sm2" data-act="entregar" data-o="${esc(o.id)}">Marcar entregado</button>`)).join('') : '<p class="muted" style="margin:0">No hay pedidos en ruta.</p>'}</div>`;
+}
+
+/* Reportes: resumen de ventas y compras por día o período, exportable, y reportes/alertas por correo (HU11 y HU12) */
+function datosRango(){
+  let desde = fechaOk(rango.desde) ? rango.desde : hoyISO(), hasta = fechaOk(rango.hasta) ? rango.hasta : hoyISO();
+  if (desde > hasta) [desde, hasta] = [hasta, desde];
+  const dentro = iso => fechaOk(iso) && iso >= desde && iso <= hasta;
+  const ventas = S.orders.filter(o => esVenta(o) && dentro(o.fechaISO));
+  const compras = S.movs.filter(m => m.motivo === 'Entrada de mercadería' && dentro(m.fecha));
+  return {desde, hasta, ventas, compras,
+    totalVentas: ventas.reduce((a, o) => a + o.total, 0),
+    unidadesVendidas: ventas.reduce((a, o) => a + (o.items || []).reduce((x, it) => x + it.qty, 0), 0),
+    totalCompras: compras.reduce((a, m) => a + m.cambio * (m.costo || 0), 0),
+    unidadesCompradas: compras.reduce((a, m) => a + m.cambio, 0)};
+}
+function reportesPanel(){
+  const r = datosRango();
+  return `<form class="card fila-form no-print" id="fRango" style="margin-bottom:12px" novalidate>
+      <label>Desde<input type="date" name="desde" value="${r.desde}"></label>
+      <label>Hasta<input type="date" name="hasta" value="${r.hasta}"></label>
+      <button class="btn" type="submit">Ver resumen</button>
+      <button class="btn ghost" type="button" data-act="exportar">Exportar a Excel (CSV)</button>
+    </form>
+    <h3>${r.desde === r.hasta ? (r.desde === hoyISO() ? 'Resumen de hoy' : 'Resumen del ' + fechaCL(r.desde)) : `Resumen del ${fechaCL(r.desde)} al ${fechaCL(r.hasta)}`}</h3>
+    <div class="stats">
+      <div class="card"><b>${fmt(r.totalVentas)}</b><span>ventas · ${r.ventas.length} ${r.ventas.length === 1 ? 'pedido' : 'pedidos'}</span></div>
+      <div class="card"><b>${fmt(r.totalCompras)}</b><span>compras · ${r.unidadesCompradas} unidades</span></div>
+      <div class="card"><b>${r.unidadesVendidas}</b><span>unidades vendidas</span></div>
+    </div>
+    <div class="card tabla-wrap" style="margin-bottom:12px"><h4 style="margin-top:0">Ventas del período</h4>${r.ventas.length ? `<table class="tabla"><thead><tr><th>Pedido</th><th>Fecha</th><th>Clienta</th><th>Estado</th><th>Total</th></tr></thead><tbody>
+      ${r.ventas.map(o => `<tr><td>${esc(o.id)}</td><td>${esc(o.fecha)}</td><td>${esc(o.email || '')}</td><td>${esc(o.estado)}</td><td>${fmt(o.total)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:0">No hay ventas en este período.</p>'}</div>
+    <div class="card tabla-wrap" style="margin-bottom:16px"><h4 style="margin-top:0">Compras (entradas de mercadería)</h4>${r.compras.length ? `<table class="tabla"><thead><tr><th>Fecha</th><th>Producto</th><th>Talla</th><th>Unidades</th><th>Costo</th></tr></thead><tbody>
+      ${r.compras.map(m => `<tr><td>${fechaCL(m.fecha)}</td><td>${esc(m.prod)}</td><td>${esc(m.talla)}</td><td>${m.cambio}</td><td>${m.costo ? fmt(m.costo * m.cambio) : '-'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:0">No hay compras registradas en este período.</p>'}</div>
+    <h3>Reportes y alertas por correo</h3>
+    <div class="card form no-print">
+      <p class="muted" style="margin:0">Los reportes programados se envían solos cuando llega su fecha (cada día o cada semana), al abrir el panel. Con "Enviar ahora" puedes probarlos.</p>
+      ${S.reportes.length ? `<div class="tabla-wrap"><table class="tabla"><thead><tr><th>Reporte</th><th>Frecuencia</th><th>Se envía a</th><th>Último envío</th><th></th></tr></thead><tbody>
+        ${S.reportes.map((x, i) => `<tr><td>${esc(x.tipo)}</td><td>${esc(x.frec)}</td><td>${esc(x.para)}</td><td>${x.ultimo ? fechaCL(x.ultimo) : 'Nunca'}</td><td><button class="linkbtn" data-act="repEnviar" data-i="${i}">Enviar ahora</button> · <button class="linkbtn" data-act="repQuitar" data-i="${i}">Quitar</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin:0">No hay reportes programados.</p>'}
+      <form id="fReporte" class="fila-form" novalidate>
+        <label>Tipo de reporte<select name="tipo"><option>Ventas</option><option>Stock</option><option>Despachos</option></select></label>
+        <label>Frecuencia<select name="frec"><option>Diario</option><option>Semanal</option></select></label>
+        <label>Correo<input name="para" type="email" value="${esc(DUENO.email)}"></label>
+        <button class="btn ghost" type="submit">Programar reporte</button>
+      </form>
+      <p class="err" id="errReporte" role="alert"></p>
+      <label class="radio"><input type="checkbox" data-alerta="venta" ${S.alertas.venta ? 'checked' : ''}> Avisarme por correo de cada venta</label>
+      <label class="radio"><input type="checkbox" data-alerta="stock" ${S.alertas.stock ? 'checked' : ''}> Avisarme por correo cuando un producto llegue a stock crítico</label>
+    </div>`;
+}
+/* Contenido de cada reporte tipo */
+function enviarReporte(x){
+  const hoy = hoyISO(), semana = new Date(Date.now() - 6 * 864e5);
+  const desde = x.frec === 'Semanal' ? `${semana.getFullYear()}-${String(semana.getMonth() + 1).padStart(2, '0')}-${String(semana.getDate()).padStart(2, '0')}` : hoy;
+  const guardado = rango; rango = {desde, hasta: hoy};
+  const r = datosRango(); rango = guardado;
+  const periodo = desde === hoy ? `del ${fechaCL(hoy)}` : `del ${fechaCL(desde)} al ${fechaCL(hoy)}`;
+  let lineas;
+  if (x.tipo === 'Ventas') lineas = [`Ventas ${periodo}: ${fmt(r.totalVentas)} en ${r.ventas.length} pedidos (${r.unidadesVendidas} unidades).`,
+    `Compras ${periodo}: ${fmt(r.totalCompras)} (${r.unidadesCompradas} unidades ingresadas a bodega).`];
+  else if (x.tipo === 'Stock') {
+    const ag = PRODUCTS.filter(p => !stockTotal(p)), po = PRODUCTS.filter(p => stockTotal(p) && estadoStock(p).cls === 'poco');
+    lineas = [`Productos agotados (${ag.length}): ${ag.map(p => p.name).join(', ') || 'ninguno'}.`, `Con poco stock (${po.length}): ${po.map(p => p.name).join(', ') || 'ninguno'}.`];
+  } else {
+    const ps = S.orders.filter(o => !o.retiro && ['Pagado', 'En preparación'].includes(o.estado)), er = S.orders.filter(o => !o.retiro && o.estado === 'Enviado');
+    lineas = [`Pedidos por despachar: ${ps.length}${ps.length ? ' (' + ps.map(o => o.id + ' a ' + ((o.datos && o.datos.comuna) || '')).join(', ') + ')' : ''}.`, `Pedidos en ruta: ${er.length}.`];
+  }
+  enviarCorreo(x.para, `Reporte ${x.frec.toLowerCase()} de ${x.tipo.toLowerCase()} · ${fechaCL(hoy)}`, lineas, {href: '#/admin', txt: 'Abrir el panel'});
+  x.ultimo = hoy;
+  save();
+}
+/* Envía los reportes cuya fecha ya llegó (se revisa al abrir el panel) */
+function reportesProgramados(){
+  const hoy = new Date(hoyISO() + 'T12:00:00');
+  S.reportes.forEach(x => {
+    const dias = x.ultimo ? Math.round((hoy - new Date(x.ultimo + 'T12:00:00')) / 864e5) : Infinity;
+    if (dias >= (x.frec === 'Semanal' ? 7 : 1)) enviarReporte(x);
+  });
+}
+function csvResumen(){
+  const r = datosRango(), c = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const filas = [['Tipo', 'Fecha', 'Documento', 'Detalle', 'Unidades', 'Monto']];
+  r.ventas.forEach(o => filas.push(['Venta', o.fecha, o.id, (o.items || []).map(it => `${it.nombre} (${it.talla}) x${it.qty}`).join(' / '), (o.items || []).reduce((a, it) => a + it.qty, 0), o.total]));
+  r.compras.forEach(m => filas.push(['Compra', fechaCL(m.fecha), 'Entrada de mercadería', `${m.prod} (${m.talla})`, m.cambio, m.cambio * (m.costo || 0)]));
+  filas.push([], ['Total ventas', '', '', '', r.unidadesVendidas, r.totalVentas], ['Total compras', '', '', '', r.unidadesCompradas, r.totalCompras]);
+  return filas.map(f => f.map(c).join(';')).join('\r\n');
+}
+
 function listaMensajes(){
   const msgs = S.mensajes || [], subs = S.news || [];
   return `<div class="card" style="margin-bottom:14px"><b>Suscritas al boletín:</b> ${subs.length}${subs.length ? `<p class="muted" style="margin:6px 0 0">${subs.map(esc).join(', ')}</p>` : ''}</div>
@@ -1505,7 +2010,7 @@ function listaProductos(){
       <div class="grow">
         <b>${esc(p.name)}</b>
         <div class="muted">${esc(p.tipo)} · ${esc(p.color)} · ${esc(p.marca)}${p.destacado ? ' · <b>En portada</b>' : ''}</div>
-        <div>${fmt(p.price)} ${p.old ? `<s class="muted">${fmt(p.old)}</s> <span class="pct">oferta -${disc(p)}%</span>` : '<span class="muted">sin oferta</span>'}</div>
+        <div>${p.old && !ofertaVigente(p) ? `${fmt(p.old)} <span class="muted">· ${p.desde && hoyISO() < p.desde ? 'la oferta empieza el ' + fechaCL(p.desde) : 'la oferta terminó el ' + fechaCL(p.hasta)}</span>` : `${fmt(p.price)} ${p.old ? `<s class="muted">${fmt(p.old)}</s> <span class="pct">oferta -${disc(p)}%${p.hasta ? ' hasta el ' + fechaCL(p.hasta) : ''}</span>` : '<span class="muted">sin oferta</span>'}`}</div>
         <div style="margin-top:4px"><span class="chip-st ${e.cls}">${e.txt} · ${stockTotal(p)} u.</span>${p.oculto ? ' <span class="chip-st oculto">Oculto en la tienda</span>' : ''}</div>
       </div>
       <div class="acts">
@@ -1532,6 +2037,12 @@ function formProducto(){
       <label>Precio de venta (pesos)<input name="price" type="number" min="1" max="9999999" step="1" required value="${v.price}" placeholder="Ej: 12990"></label>
       <label>Precio anterior tachado (solo si está en oferta)<input name="old" type="number" min="0" max="9999999" step="1" value="${v.old || ''}" placeholder="Déjalo vacío si no hay oferta"></label>
       <p class="muted" style="margin:-4px 0 0">Para poner un producto en oferta, escribe el precio anterior más alto que el precio de venta.</p>
+      <div class="fila-form">
+        <label>Oferta desde (opcional)<input name="desde" type="date" value="${esc(v.desde || '')}"></label>
+        <label>Oferta hasta (opcional)<input name="hasta" type="date" value="${esc(v.hasta || '')}"></label>
+      </div>
+      <p class="muted" style="margin:-4px 0 0">Fuera de esas fechas la oferta no se muestra y el producto se vende a su precio anterior.</p>
+      <label>Ubicación en bodega<input name="ubic" maxlength="40" value="${esc(v.ubic || '')}" placeholder="${esc(p ? ubicDe(p) : 'Ej: Pasillo A, estante 2')}"></label>
       <fieldset class="stbox">
         <legend>¿Cuántas unidades tienes?</legend>
         <div class="stgrid st-ropa" ${esUnica ? 'hidden' : ''}>${SIZES.map(campo).join('')}</div>
@@ -1583,18 +2094,18 @@ function formBanners(){
 function ajustes(){
   return `<div class="card form">
     <h3>Ajustes</h3>
-    <p style="margin:0">Cuenta del dueño: <b>${DUENO.email}</b></p>
+    <p style="margin:0">Cuenta: <b>${esc((rolActual() || INTERNOS[0]).email)}</b> · ${esc((rolActual() || INTERNOS[0]).nombre)}</p>
     <div class="btnrow">
       <button class="btn ghost" data-act="adSalir">Salir del panel</button>
-      <button class="btn ghost" data-act="adRestaurar">Volver a los datos originales</button>
+      ${rolActual() && rolActual().tabs ? '' : '<button class="btn ghost" data-act="adRestaurar">Volver a los datos originales</button>'}
     </div>
     <p class="muted" style="margin:0">Esto es una demostración: los cambios se guardan en este navegador y solo los ves tú.</p>
   </div>`;
 }
 
 /* ===================== RENDER Y RUTAS ===================== */
-const PAGES = {inicio:homePage, catalogo:catalogPage, producto:productoPage, favoritos:favPage, carrito:cartPage, checkout:checkoutPage, login:loginPage, registro:registerPage, cuenta:accountPage, ayuda:infoPage, contacto:contactoPage};
-const TITULOS = {inicio:'Moda que te inspira', catalogo:'Catálogo', favoritos:'Mis favoritos', carrito:'Tu carrito', checkout:'Pago', login:'Iniciar sesión', registro:'Crear cuenta', cuenta:'Mi cuenta', ayuda:'Ayuda', contacto:'Contacto', admin:'Panel del dueño'};
+const PAGES = {correos:correosPage, activar:activarPage, recuperar:recuperarPage, boleta:boletaPage, inicio:homePage, catalogo:catalogPage, producto:productoPage, favoritos:favPage, carrito:cartPage, checkout:checkoutPage, login:loginPage, registro:registerPage, cuenta:accountPage, ayuda:infoPage, contacto:contactoPage};
+const TITULOS = {correos:'Correos simulados', activar:'Activar cuenta', recuperar:'Recuperar contraseña', boleta:'Boleta electrónica', inicio:'Moda que te inspira', catalogo:'Catálogo', favoritos:'Mis favoritos', carrito:'Tu carrito', checkout:'Pago', login:'Iniciar sesión', registro:'Crear cuenta', cuenta:'Mi cuenta', ayuda:'Ayuda', contacto:'Contacto', admin:'Panel del dueño'};
 const APP = document.getElementById('app');
 /* Adónde ir después de entrar o registrarse (solo páginas conocidas, para no redirigir a cualquier lado) */
 const destino = qs => ({checkout:'#/checkout', cuenta:'#/cuenta', favoritos:'#/favoritos', carrito:'#/carrito'}[qs.get('next')] || '#/inicio');
@@ -1607,16 +2118,17 @@ function render(){
     return;
   }
   /* Si ya inició sesión, no tiene sentido mostrar el login o el registro */
-  if ((path === 'login' || path === 'registro') && S.session) {
+  if ((path === 'login' || path === 'registro' || path === 'activar') && S.session) {
     location.replace(destino(r.qs));
     return;
   }
   if (path !== prevPath) {
-    if (path === 'checkout') { cStep = 2; retiro = false; }
+    if (path === 'checkout' && !mantenerPaso) { cStep = 2; retiro = false; }
     if (path === 'contacto') contactoOk = false;
-    loginErr = ''; regErr = ''; adminErr = '';
+    loginErr = ''; regErr = ''; adminErr = ''; actErr = ''; regErrs = {}; regListo = ''; recListo = '';
     prevPath = path;
   }
+  mantenerPaso = false;
   /* Volver arriba solo al cambiar de página (no al elegir talla, filtrar o marcar favoritos) */
   const key = path + (path === 'producto' ? r.qs.get('id') : path === 'ayuda' ? r.qs.get('t') : '');
   const cambio = key !== prevKey;
@@ -1627,12 +2139,14 @@ function render(){
   const lb = document.querySelector('.lightbox');   /* cerrar la foto ampliada al cambiar de página */
   if (lb && cambio) { lb.remove(); document.body.style.overflow = ''; }
   if (path === 'admin') {
+    if (S.admin && !rolActual()) S.admin = false;
+    if (S.admin && rolActual() === INTERNOS[0]) reportesProgramados();
     if (!S.admin) { APP.innerHTML = `<div class="authbg" style="width:100%">${adminLoginPage()}</div>`; return; }
     APP.innerHTML = `${header(path, r.qs)}<main class="wrap page">${adminPage()}</main>${footer}`;
     return;
   }
   const fn = PAGES[path] || homePage;
-  if (path === 'login' || path === 'registro') {
+  if (['login', 'registro', 'activar', 'recuperar'].includes(path)) {
     APP.innerHTML = `<div class="authbg" style="width:100%">${fn(r.qs)}</div>`;
   } else {
     APP.innerHTML = `${header(path, r.qs)}<main class="wrap page" id="contenido">${fn(r.qs)}</main>${footer}${bottomNav(path)}`;
@@ -1664,6 +2178,8 @@ function pagar(){
   const t = totales(retiro);
   const o = {
     id: 'UR-' + Math.floor(100000 + Math.random() * 900000),
+    fechaISO: hoyISO(),
+    entrega: fechaEstimada(datos.comuna, retiro),
     email: S.session,
     total: t.total,
     envio: t.envio,
@@ -1672,18 +2188,17 @@ function pagar(){
     retiro,
     metodo: pagoSel,
     fecha: new Date().toLocaleDateString('es-CL'),
-    datos,
-    estado: 'Recibido',
-    items: S.cart.map(i => ({id: i.id, nombre: prodById(i.id).name, talla: i.size, qty: i.qty, precio: prodById(i.id).price}))
+    datos: {...datos},
+    estado: 'Pendiente de pago',
+    items: S.cart.map(i => ({id: i.id, nombre: prodById(i.id).name, talla: i.size, qty: i.qty, precio: precio(prodById(i.id))}))
   };
-  /* Descontar del stock lo vendido */
-  S.cart.forEach(i => { const p = prodById(i.id); p.stock[i.size] = Math.max(0, stockDe(p, i.size) - i.qty); });
-  S.prods = PRODUCTS;
+  /* El pedido queda "Pendiente de pago" hasta que el banco responda. El stock se descuenta solo si el pago se aprueba. */
   S.orders.unshift(o);
   S.cart = [];
   S.cupon = '';   /* el cupón se usa una vez por compra */
   save();
-  cStep = 4;
+  pagoId = o.id;
+  cStep = 'pasarela';
   render();
   window.scrollTo(0, 0);
 }
@@ -1756,7 +2271,26 @@ const ACT = {
     inp.type = inp.type === 'password' ? 'text' : 'password';
   },
   logout(){ S.session = null; save(); toast('Sesión cerrada'); location.hash = '#/inicio'; render(); },
-  olvide(){ toast('Simulado: en el prototipo no se envían correos.'); },
+  olvide(){ location.hash = '#/recuperar'; },
+  pagoOk(){ cStep = aprobarPago(pagoId) ? 4 : 'rechazo'; render(); window.scrollTo(0, 0); },
+  pagoNo(){
+    const o = S.orders.find(x => x.id === pagoId);
+    if (o && o.estado === 'Pendiente de pago') { o.motivo = 'El banco rechazó el pago (simulado). Revisa los datos de tu tarjeta o prueba con otro medio de pago.'; save(); }
+    cStep = 'rechazo'; render(); window.scrollTo(0, 0);
+  },
+  reintentar(el){
+    const o = S.orders.find(x => x.id === el.dataset.o);
+    if (!o || o.estado !== 'Pendiente de pago') { render(); return; }
+    pagoId = o.id; cStep = 'pasarela'; mantenerPaso = true;
+    if (route().path === 'checkout') { mantenerPaso = false; render(); } else location.hash = '#/checkout';
+  },
+  imprimir(){ window.print(); },
+  descargarLista(){ descargar('catalogo-tiendas-urbano.txt', textoCatalogo(route().qs)); toast('Lista descargada'); },
+  exportar(){ const r = datosRango(); descargar(`resumen-${r.desde}-al-${r.hasta}.csv`, csvResumen(), 'text/csv;charset=utf-8'); toast('Resumen exportado'); },
+  despachar(el){ cambiarEstado(el.dataset.o, 'Enviado'); },
+  entregar(el){ cambiarEstado(el.dataset.o, 'Entregado'); },
+  repEnviar(el){ const x = S.reportes[Number(el.dataset.i)]; if (x) { enviarReporte(x); toast(`Reporte de ${x.tipo.toLowerCase()} enviado a ${x.para} (simulado)`); render(); } },
+  repQuitar(el){ S.reportes.splice(Number(el.dataset.i), 1); save(); render(); },
   adTab(el){ AD.tab = el.dataset.t; AD.edit = null; render(); },
   adIr(el){ AD.tab = el.dataset.t; AD.edit = null; AD.filtro = el.dataset.f || 'todos'; render(); window.scrollTo(0, 0); },
   adFiltro(el){ AD.filtro = el.dataset.f; render(); },
@@ -1778,7 +2312,7 @@ const ACT = {
     PRODUCTS = PRODUCTS.filter(x => x.id !== id);
     guardarProductos(); toast('Producto borrado'); render();
   },
-  adSalir(){ S.admin = false; save(); location.hash = '#/inicio'; render(); },
+  adSalir(){ S.admin = false; save(); AD = {tab: 'resumen', edit: null, filtro: 'todos'}; location.hash = '#/inicio'; render(); },
   adRestaurar(){
     if (!confirm('¿Volver a los productos y banners originales? Se perderán tus cambios.')) return;
     S.prods = null; S.slides = null; save();
@@ -1847,6 +2381,7 @@ window.addEventListener('storage', e => {
   if (e.key !== KEY) return;
   try { S = JSON.parse(e.newValue) || {}; } catch(err) { return; }
   S.users ||= []; S.cart ||= []; S.fav ||= []; S.orders ||= []; S.session ??= null; S.admin ??= false;
+  completarEstado();
   PRODUCTS = S.prods || JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
   PRODUCTS.forEach(prepararStock);
   SLIDES = S.slides || JSON.parse(JSON.stringify(DEFAULT_SLIDES));
@@ -1895,7 +2430,15 @@ document.addEventListener('change', e => {
     aplicarFoto(e.target.closest('.dropzone'), e.target.files[0]);
     return;
   }
-  if (e.target.name === 'pago') { pagoSel = e.target.value; return; }
+  if (e.target.name === 'pago') { pagoSel = e.target.value; render(); return; }
+  if (e.target.id === 'selComuna') { filtroComuna = e.target.value; render(); return; }
+  if (e.target.dataset && e.target.dataset.alerta) { S.alertas[e.target.dataset.alerta] = e.target.checked; save(); toast('Preferencia de alertas guardada'); return; }
+  /* Al cambiar la comuna se recalcula el costo y la fecha estimada del despacho */
+  if (e.target.name === 'comuna' && e.target.form && e.target.form.id === 'fDatos') {
+    ['nombre', 'tel', 'dir', 'comuna'].forEach(k => { if (e.target.form[k]) datos[k] = e.target.form[k].value; });
+    render();
+    return;
+  }
   if (e.target.dataset && e.target.dataset.stock) { cambiarStock(Number(e.target.dataset.stock), e.target.dataset.s, e.target.value); return; }
   if (e.target.dataset && e.target.dataset.estado) { cambiarEstado(e.target.dataset.estado, e.target.value); return; }
   if (e.target.name === 'tipo' && e.target.form && e.target.form.id === 'fProducto') {
@@ -1928,10 +2471,38 @@ document.addEventListener('submit', e => {
   const d = Object.fromEntries(new FormData(f));
 
   if (f.id === 'fAdminLogin') {
-    if (d.email === DUENO.email && d.pass === DUENO.pass) {
-      S.admin = true; save(); adminErr = ''; AD = {tab: 'resumen', edit: null, filtro: 'todos'};
+    const u = INTERNOS.find(x => x.email === (d.email || '').trim().toLowerCase() && x.pass === d.pass);
+    if (u) {
+      S.admin = u.email; save(); adminErr = ''; AD = {tab: u.tabs ? u.tabs[0] : 'resumen', edit: null, filtro: 'todos'};
       toast('Bienvenido al panel'); render();
     } else { adminErr = 'Correo o contraseña incorrectos.'; render(); }
+    return;
+  }
+
+  if (f.id === 'fEntrada') {
+    const p = prodById(Number(d.prod)), cant = Math.floor(Number(d.cant)), err = f.querySelector('#errEntrada');
+    if (!p) { err.textContent = 'Elige un producto.'; return; }
+    if (!sizesOf(p).includes(d.talla)) { err.textContent = `Ese producto usa ${sizesOf(p).length === 1 ? 'talla única' : 'tallas XS a XL'}.`; return; }
+    if (!(cant >= 1 && cant <= 999)) { err.textContent = 'La cantidad debe ser un número entre 1 y 999.'; return; }
+    if (!fechaOk(d.fecha)) { err.textContent = 'Elige la fecha de llegada.'; return; }
+    const costo = Math.max(0, Math.round(Number(d.costo) || 0));
+    const bien = estadoStock(p).cls === 'ok';
+    p.stock[d.talla] = Math.min(999, stockDe(p, d.talla) + cant);
+    registrarMov(p, d.talla, cant, 'Entrada de mercadería', (rolActual() || INTERNOS[0]).nombre, d.fecha, costo);
+    revisarCritico(p, bien);
+    guardarProductos();
+    toast(`Entrada registrada: ${p.name} talla ${d.talla} +${cant}`); render();
+    return;
+  }
+
+  if (f.id === 'fRango') { rango = {desde: d.desde || '', hasta: d.hasta || ''}; render(); return; }
+
+  if (f.id === 'fReporte') {
+    const para = (d.para || '').trim().toLowerCase();
+    if (!emailOk(para)) { f.parentElement.querySelector('#errReporte').textContent = 'Escribe un correo válido.'; return; }
+    if (!['Ventas', 'Stock', 'Despachos'].includes(d.tipo) || !['Diario', 'Semanal'].includes(d.frec)) return;
+    S.reportes.push({tipo: d.tipo, frec: d.frec, para, ultimo: ''}); save();
+    toast(`Reporte ${d.frec.toLowerCase()} de ${d.tipo.toLowerCase()} programado`); render();
     return;
   }
 
@@ -1941,10 +2512,12 @@ document.addEventListener('submit', e => {
     if (!d.name || !d.name.trim()) { errP.textContent = 'Escribe el nombre del producto.'; f.name.focus(); return; }
     if (!(price > 0)) { errP.textContent = 'Escribe un precio de venta mayor que cero.'; f.price.focus(); return; }
     if (old && old <= price) { errP.textContent = 'Para que sea oferta, el precio anterior debe ser MAYOR que el precio de venta. Si no hay oferta, déjalo vacío.'; f.old.focus(); return; }
+    if (fechaOk(d.desde) && fechaOk(d.hasta) && d.desde > d.hasta) { errP.textContent = 'La fecha de inicio de la oferta debe ser anterior a la de término.'; f.desde.focus(); return; }
     const cat = CATALOGO.find(c => c.tipo === d.tipo);
     const base = {
       name: d.name.trim(), tipo: d.tipo, color: (d.color || '').trim() || 'Único', marca: d.marca,
-      price, old: old > price ? old : 0, destacado: !!d.destacado, oculto: !!d.oculto, bg: cat ? cat.bg : '#eee'
+      price, old: old > price ? old : 0, destacado: !!d.destacado, oculto: !!d.oculto, bg: cat ? cat.bg : '#eee',
+      desde: old > price && fechaOk(d.desde) ? d.desde : '', hasta: old > price && fechaOk(d.hasta) ? d.hasta : '', ubic: (d.ubic || '').trim().slice(0, 40)
     };
     /* Stock según las tallas de la categoría elegida */
     const stock = {};
@@ -2020,29 +2593,67 @@ document.addEventListener('submit', e => {
   if (f.id === 'fLogin') {
     const email = (d.email || '').trim().toLowerCase();
     if (!email || !d.pass) { loginErr = 'Escribe tu email y tu contraseña.'; render(); return; }
-    const user = S.users.find(u => u.email === email && u.pass === d.pass);
-    if (!user) {
-      loginErr = S.users.some(u => u.email === email) ? 'La contraseña no es correcta.' : 'No existe una cuenta con ese email. Puedes crear una.';
-      render(); return;
-    }
+    const user = S.users.find(u => u.email === email && u.estado === 'activa' && u.pass && u.pass === d.pass);
+    /* Mensaje general: no dice si el correo existe o si la contraseña está mal */
+    if (!user) { loginErr = 'Correo o contraseña incorrectos.'; render(); return; }
     S.session = user.email; save();
-    toast('¡Bienvenida a Tiendas Urbano!');
+    toast(`¡Hola, ${primerNombre(user.nombre) || 'bienvenida'}!`);
     location.hash = destino(route().qs);
     return;
   }
 
   if (f.id === 'fRegistro') {
+    const v = k => (d[k] || '').trim();
+    const email = v('email').toLowerCase(), dig = v('tel').replace(/\D/g, '');
+    regVals = {nombre: v('nombre'), rut: v('rut'), email: v('email'), tel: v('tel')};
+    regErrs = {}; regErr = '';
+    if (v('nombre').length < 3) regErrs.nombre = 'Escribe tu nombre y apellido.';
+    if (!rutOk(v('rut'))) regErrs.rut = 'RUT no válido. Revisa el número y el dígito verificador (ej: 12.345.678-5).';
+    if (!emailOk(email)) regErrs.email = 'Ingresa un email válido.';
+    if (dig.length < 8 || dig.length > 12) regErrs.tel = 'Escribe un teléfono válido (ej: +56 9 1234 5678).';
+    if (!Object.keys(regErrs).length && !d.terms) regErr = 'Debes aceptar los términos y condiciones.';
+    if (!Object.keys(regErrs).length && S.users.some(u => u.email === email)) regErr = 'existe';
+    if (Object.keys(regErrs).length || regErr) { render(); return; }
+    const temp = claveTemporal();
+    S.users.push({email, nombre: v('nombre'), rut: v('rut'), tel: v('tel'), pass: '', estado: 'pendiente', temp, vence: Date.now() + VIGENCIA_CLAVE, next: route().qs.get('next') || ''});
+    enviarCorreo(email, 'Activa tu cuenta en Tiendas Urbano', [
+      `Hola ${primerNombre(v('nombre'))}, gracias por registrarte en Tiendas Urbano.`,
+      `Tu clave temporal es: ${temp}`,
+      'Abre el enlace, escribe la clave y crea tu contraseña. La clave sirve una sola vez y vence en 24 horas.'],
+      {href: '#/activar?e=' + enc(email), txt: 'Activar mi cuenta'});
+    regVals = {}; regListo = email;
+    render(); window.scrollTo(0, 0);
+    return;
+  }
+
+  if (f.id === 'fActivar') {
+    const email = (d.email || '').trim().toLowerCase(), u = S.users.find(x => x.email === email);
+    actErr = '';
+    if (!u || !u.temp || (d.temp || '').trim().toUpperCase() !== u.temp || Date.now() > u.vence) actErr = 'La clave temporal no es correcta o ya venció. Puedes pedir una nueva en "¿Olvidaste tu contraseña?".';
+    else if ((d.pass || '').length < 4) actErr = 'La contraseña debe tener al menos 4 caracteres.';
+    else if (d.pass !== d.pass2) actErr = 'Las contraseñas no coinciden.';
+    if (actErr) { render(); return; }
+    const eraNueva = u.estado === 'pendiente', next = u.next;
+    u.pass = d.pass; u.estado = 'activa'; u.temp = null; u.vence = 0; u.next = '';
+    S.session = u.email; save();
+    toast(eraNueva ? '¡Cuenta activada! Bienvenida a Tiendas Urbano' : 'Contraseña actualizada');
+    location.hash = destino(new URLSearchParams(next ? 'next=' + next : ''));
+    return;
+  }
+
+  if (f.id === 'fRecuperar') {
     const email = (d.email || '').trim().toLowerCase();
-    regErr = '';   /* borrar el error anterior: si no, el formulario queda bloqueado tras un error */
-    if (!emailOk(email)) regErr = 'Ingresa un email válido.';
-    else if ((d.pass || '').length < 4) regErr = 'La contraseña debe tener al menos 4 caracteres.';
-    else if (!d.terms) regErr = 'Debes aceptar los términos y condiciones.';
-    else if (S.users.some(u => u.email === email)) regErr = 'Ya existe una cuenta con ese email.';
-    if (regErr) { render(); return; }
-    S.users.push({email, pass: d.pass});
-    S.session = email; save();
-    toast('¡Cuenta creada! Bienvenida a Tiendas Urbano');
-    location.hash = destino(route().qs);
+    if (!emailOk(email)) { f.querySelector('#errRec').textContent = 'Ingresa un email válido.'; return; }
+    const u = S.users.find(x => x.email === email);
+    if (u) {
+      u.temp = claveTemporal(); u.vence = Date.now() + VIGENCIA_CLAVE;
+      enviarCorreo(email, 'Recupera tu contraseña de Tiendas Urbano', [
+        `Hola ${primerNombre(u.nombre) || ''}, recibimos una solicitud para cambiar tu contraseña.`,
+        `Tu clave temporal es: ${u.temp}`,
+        'Abre el enlace y crea una contraseña nueva. Si no lo pediste tú, ignora este correo.'],
+        {href: '#/activar?r=1&e=' + enc(email), txt: 'Crear contraseña nueva'});
+    }
+    recListo = email; render();
     return;
   }
 
