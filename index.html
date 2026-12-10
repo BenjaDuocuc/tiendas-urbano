@@ -1647,7 +1647,9 @@ function estiloPage(){
   const colores = [['#1b3a8c', 'Azul marino', 'Botones principales, títulos y encabezados'], ['#2457d6', 'Azul', 'Enlaces y elementos activos'],
     ['#fbe3ec', 'Rosado suave', 'Fondos destacados y avisos'], ['#fcf8fb', 'Fondo', 'Fondo general de las páginas'],
     ['#1c2238', 'Texto', 'Texto principal'], ['#6b7280', 'Gris', 'Textos secundarios'], ['#16a34a', 'Verde', 'Confirmaciones y stock disponible'], ['#dc2626', 'Rojo', 'Errores y agotados']];
-  const ejemplo = visibles()[0];
+  /* Tres ejemplos de tarjeta: sin oferta, con oferta y agotada (si hay alguna) */
+  const vis = visibles();
+  const ejemplos = [['Sin oferta', vis.find(p => !disc(p) && stockTotal(p))], ['Con oferta', vis.find(p => disc(p) && stockTotal(p))], ['Agotado', vis.find(p => !stockTotal(p))]].filter(([, p]) => p);
   return `<nav class="crumbs"><a href="#/inicio">Inicio</a> / Guía de estilo</nav>
     <h2>Guía de estilo</h2>
     <p class="muted" style="margin-top:0">Reglas visuales que comparten todas las pantallas del prototipo, para que se vean como un solo sitio.</p>
@@ -1663,8 +1665,8 @@ function estiloPage(){
       <p style="margin:12px 0 0"><span class="chip-st ok">Con stock</span> <span class="chip-st poco">Poco stock</span> <span class="chip-st agotado">Agotado</span>
         ${ESTADOS.map(e => `<span class="estado ${claseEstado(e)}">${e}</span>`).join(' ')}</p></div>
     <div class="card"><h3 style="margin-top:0">Tarjeta de producto</h3>
-      <div class="grid" style="max-width:260px">${ejemplo ? card(ejemplo) : ''}</div>
-      <p class="muted" style="margin:10px 0 0">Siempre con foto, marca, nombre, precio (y precio anterior tachado si hay oferta) y un botón.</p></div>`;
+      <p class="muted" style="margin:0 0 12px">Siempre con foto, marca, nombre, precio (y precio anterior tachado si hay oferta) y un botón. Los agotados se ven atenuados y van al final del catálogo.</p>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(180px,220px))">${ejemplos.map(([t, p]) => `<div><p style="margin:0 0 6px;font-weight:600;font-size:13px">${t}</p>${card(p)}</div>`).join('')}</div></div>`;
 }
 
 /* ===================== AYUDA Y CONTACTO ===================== */

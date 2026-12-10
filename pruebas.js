@@ -636,7 +636,7 @@
 
   /* MJ01: guía de estilo */
   await ir('#/estilo');
-  ok('Guía de estilo con colores, tipografía, botones y tarjeta de producto', $$('.swatch').length >= 6 && txt().includes('Tipografía') && $$('#app .pcard').length === 1);
+  ok('Guía de estilo con colores, tipografía, botones y tarjeta de producto', $$('.swatch').length >= 6 && txt().includes('Tipografía') && $$('#app .pcard').length >= 2 && $$('#app .pcard').every(c => c.getBoundingClientRect().width >= 150));
 
   /* HU15: accesibilidad */
   const fallasA11y = [];
